@@ -83,13 +83,38 @@ function toast(msg) {
 }
 function fmtTime(ts) {
   if (!ts) return "";
-  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  const d = tsToDate(ts);
+  if (!d) return "";
   return d.toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" });
 }
 function fmtDate(ts) {
   if (!ts) return "";
-  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  const d = tsToDate(ts);
+  if (!d) return "";
   return d.toLocaleDateString("bn-BD", { year: "numeric", month: "long", day: "numeric" });
+}
+/* Turn a Firestore Timestamp (or Date / epoch ms) into a Date, or null.
+   Right after registration the profile still holds the serverTimestamp
+   SENTINEL (no toDate, not a Date) — new Date(sentinel) would be an
+   Invalid Date, which is how the profile card once showed
+   "যোগ দিয়েছে Invalid Date". Anything unparsable returns null so the
+   caller can leave that part out instead of printing garbage. */
+function tsToDate(ts) {
+  let d = null;
+  if (typeof ts.toDate === "function") d = ts.toDate();
+  else if (ts instanceof Date) d = ts;
+  else if (typeof ts === "number") d = new Date(ts);
+  if (!d || isNaN(d.getTime())) return null;
+  return d;
+}
+/* "ছেলে • Bangladesh • যোগ দিয়েছে ৪ ডিসেম্বর, ২০২৬ • মেসেজ: 3".
+   Parts with no value are left out, so a pending join date never
+   shows as "Invalid Date". */
+function profileMetaLine(p, unknownGender = "লিঙ্গ দেওয়া হয়নি") {
+  const gender = p.gender === "female" ? "মেয়ে" : p.gender === "male" ? "ছেলে" : unknownGender;
+  const joined = fmtDate(p.createdAt);
+  return [gender, p.country || "", joined ? `যোগ দিয়েছে ${joined}` : "", `মেসেজ: ${p.messageCount || 0}`]
+    .filter(Boolean).join(" • ");
 }
 function avatarOf(p) { return (p && p.avatarUrl) || DEFAULT_AVATAR; }
 function colorOf(p) { return (p && p.color) || "#333333"; }
@@ -738,13 +763,13 @@ function renderChatLog(messages) {
     lastDate = date || lastDate;
     if (m.type === "system") {
       const sender = state.usersById[m.senderId];
-      return sep + `<div class="line sys"><b style="color:${colorOf(sender)}">${esc(m.text)}</b></div>`;
+      return sep + `<div class="line sys"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(m.text)}</b></div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
       : esc(m.text);
-    return sep + `<div class="line"><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span>: ${body}<span class="time">${fmtTime(m.createdAt)}</span></div>`;
+    return sep + `<div class="line"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span>: ${body}<span class="time">${fmtTime(m.createdAt)}</span></div>`;
   }).join("");
   log.querySelectorAll(".sender").forEach(el => el.addEventListener("click", () => openProfile(el.dataset.uid)));
   log.scrollTop = log.scrollHeight;
@@ -855,7 +880,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
 function renderMembers() {
   const online = Object.values(state.usersById).filter(u => u.online);
   $("membersList").innerHTML = online.map(u => `
-    <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="crown">👑</span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
 }
@@ -891,7 +916,7 @@ function userRow(u) {
   return `<li data-uid="${u.uid}">
     <span class="dot ${u.online ? "" : "off"}"></span>
     <img src="${avatarOf(u)}" alt="">
-    <span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <span><span class="crown">👑</span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")} • ${esc(u.status || "")}</span></span>
   </li>`;
 }
@@ -902,9 +927,9 @@ function renderUserLists() {
   $("onlineCount").textContent = online.length;
   $("onlineList").innerHTML = online.map(userRow).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("allUsersList").innerHTML = all.filter(u => u.uid !== state.user?.uid).map(userRow).join("");
-  // Live online male/female counts in the room header (totals, including
-  // yourself — like the reference's blue/pink pills). Gender "" or
-  // "other" is counted in neither.
+  // Live online male/female counts in the big header-bar badges (totals,
+  // including yourself — like the reference's blue/pink pills). Gender
+  // "" or "other" is counted in neither.
   const onlineAll = all.filter(u => u.online);
   $("maleCount").textContent = onlineAll.filter(u => u.gender === "male").length;
   $("femaleCount").textContent = onlineAll.filter(u => u.gender === "female").length;
@@ -921,7 +946,7 @@ function openProfile(uid) {
   $("pmName").textContent = u.nickname; $("pmName").style.color = colorOf(u);
   $("pmBrId").textContent = u.brId + (u.role === "admin" ? " • অ্যাডমিন" : "");
   $("pmBio").textContent = u.bio || "";
-  $("pmMeta").textContent = `${u.gender === "female" ? "মেয়ে" : u.gender === "male" ? "ছেলে" : "অন্যান্য"} • ${u.country || ""} • যোগ দিয়েছে ${fmtDate(u.createdAt)} • মেসেজ: ${u.messageCount || 0}`;
+  $("pmMeta").textContent = profileMetaLine(u, "অন্যান্য");
   $("pmDmBtn").onclick = () => { if (requireLogin()) return; closeModals(); openDm(u); };
   $("pmFriendBtn").onclick = () => { if (requireLogin()) return; sendFriendRequest(u); };
   $("pmReportBtn").onclick = () => { if (requireLogin()) return; reportUser(u); };
@@ -1025,6 +1050,10 @@ async function openDm(peer) {
       }
     });
     updateMsgBadge();
+  }, (err) => {
+    // A denied read must be visible, not a silently empty modal.
+    console.error("dm listener:", err);
+    toast("প্রাইভেট মেসেজ লোড হয়নি: " + (err.code || err.message));
   });
 }
 async function sendDm() {
@@ -1057,14 +1086,26 @@ async function renderDmList() {
 
 /* ---------- Own profile panel + unread DM badge ---------- */
 function renderProfilePanel() {
-  const p = state.profile;
+  // Prefer the live users doc (it carries the real server timestamp);
+  // state.profile right after registration still holds the
+  // serverTimestamp sentinel, which has no date yet.
+  const p = (state.user && state.usersById[state.user.uid]) || state.profile;
   if (!p) return;
   $("myAvatar").src = avatarOf(p);
   $("myName").textContent = p.nickname;
   $("myName").style.color = colorOf(p);
   $("myBrId").textContent = p.brId + (p.role === "admin" ? " • অ্যাডমিন" : "");
   $("myBio").textContent = p.bio || "";
-  $("myMeta").textContent = `${p.gender === "female" ? "মেয়ে" : p.gender === "male" ? "ছেলে" : "লিঙ্গ দেওয়া হয়নি"} • ${p.country || ""} • যোগ দিয়েছে ${fmtDate(p.createdAt)} • মেসেজ: ${p.messageCount || 0}`;
+  $("myMeta").textContent = profileMetaLine(p);
+  // If the join date is still missing (fresh registration), reload the
+  // profile once from Firestore so the card shows the real date
+  // instead of a blank — and never "Invalid Date".
+  if (!fmtDate(p.createdAt) && state.user && !renderProfilePanel._refreshed) {
+    renderProfilePanel._refreshed = true;
+    getDoc(doc(db, "users", state.user.uid)).then(s => {
+      if (s.exists()) { state.profile = { ...state.profile, ...s.data() }; renderProfilePanel(); }
+    }).catch(() => {});
+  }
   updateMsgBadge();
 }
 $("editProfileBtn").addEventListener("click", () => { showView("settings"); showPanel(); });
@@ -1086,7 +1127,7 @@ async function updateMsgBadge() {
     const label = total > 99 ? "99+" : String(total);
     badge.hidden = total === 0; badge.textContent = label;
     if (inboxBadge) { inboxBadge.hidden = total === 0; inboxBadge.textContent = label; }
-  } catch (_) { /* badge is best-effort; never break the app */ }
+  } catch (e) { console.error("badge:", e); /* badge is best-effort; never break the app */ }
 }
 // Live badge: recompute whenever my private-chat list changes.
 function subscribeDmBadge() {
