@@ -475,7 +475,6 @@ $("confirmYes").addEventListener("click", () => {
 });
 $("confirmNo").addEventListener("click", () => { closeModals(); showAuthForm("connectForm"); });
 $("backToLogin").addEventListener("click", () => showAuthForm("connectForm"));
-$("forgotPwLink").addEventListener("click", () => showAuthInfo(FORGOT_PW_INFO));
 $("invalidPwCorrect").addEventListener("click", () => {
   closeModals();
   $("connectPassword").value = "";
