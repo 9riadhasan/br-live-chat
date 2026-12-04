@@ -9,7 +9,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   signOut, onAuthStateChanged, updateProfile,
-  setPersistence, browserLocalPersistence, browserSessionPersistence,
+  setPersistence, browserLocalPersistence,
   reauthenticateWithCredential, EmailAuthProvider, updatePassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -400,7 +400,6 @@ async function enterGuestMode() {
 
 /* ---------- Auth form wiring: classic AVACS CONNECT ---------- */
 state.deferEnterApp = false;   // true while the one-time profile setup runs
-state.rememberMe = true;
 state.pendingConnect = null;   // { nickname, password } waiting on the confirm
 
 function showAuthForm(id) {
@@ -430,19 +429,18 @@ $("changeNickBtn").addEventListener("click", () => {
 
 // No email here, so a forgotten password is recovered with admin help
 // (the admin deletes the account so the same name can register again).
-const FORGOT_PW_INFO = "পাসওয়ার্ড ভুলে গেলে অ্যাডমিনের সাথে যোগাযোগ করো। অ্যাডমিন তোমার অ্যাকাউন্ট মুছে দিলে একই নামে আবার নতুন করে খুলতে পারবে।";
+const FORGOT_PW_INFO = "Please contact the admin for password recovery. The admin can delete your account so you can register again with the same name.";
 
 // CONNECT: registered nickname -> sign in; new nickname -> AVACS confirm.
 $("connectForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const nickname = $("connectNickname").value.trim();
   const password = $("connectPassword").value;
-  state.rememberMe = $("rememberMe").checked;
   hideAuthMsg(); setAuthLoading("কানেক্ট হচ্ছে...");
   try {
     if (!validNickname(nickname)) throw { code: "bad-name" };
     if (!password) throw { code: "auth/weak-password" };
-    await setPersistence(auth, state.rememberMe ? browserLocalPersistence : browserSessionPersistence);
+    await setPersistence(auth, browserLocalPersistence);
     const claim = await getDoc(doc(db, "usernames", nickname.toLowerCase()));
     if (!claim.exists()) {
       // Not registered — ask before creating (classic AVACS behavior).
@@ -493,7 +491,7 @@ $("registerForm").addEventListener("submit", async (e) => {
   hideAuthMsg(); setAuthLoading("অ্যাকাউন্ট তৈরি হচ্ছে...");
   try {
     if (pw !== pw2) throw { code: "password-mismatch" };
-    await setPersistence(auth, state.rememberMe ? browserLocalPersistence : browserSessionPersistence);
+    await setPersistence(auth, browserLocalPersistence);
     state.deferEnterApp = true; // profile setup runs before entering the app
     const profile = await register(nickname, pw);
     state.profile = profile;
