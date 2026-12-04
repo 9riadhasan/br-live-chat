@@ -41,27 +41,15 @@
     </div>
 
     <form id="loginForm" class="auth-form">
-      <label>ইমেইল<input type="email" id="loginEmail" required placeholder="you@example.com"></label>
+      <label>ইউজার নাম<input type="text" id="loginUsername" required placeholder="যেমন: Riad"></label>
       <label>পাসওয়ার্ড<input type="password" id="loginPassword" required placeholder="••••••••"></label>
       <button type="submit" class="primary-btn">লগইন করো</button>
-      <button type="button" class="link-btn" id="forgotBtn">পাসওয়ার্ড ভুলে গেছো?</button>
     </form>
 
     <form id="registerForm" class="auth-form" hidden>
-      <label>নিকনেম *<input type="text" id="regNickname" required maxlength="20" placeholder="যেমন: Riad"></label>
-      <label>ইমেইল *<input type="email" id="regEmail" required placeholder="you@example.com"></label>
+      <label>ইউজার নাম *<input type="text" id="regNickname" required maxlength="20" placeholder="যেমন: Riad"></label>
       <label>পাসওয়ার্ড *<input type="password" id="regPassword" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষর"></label>
-      <div class="row2">
-        <label>লিঙ্গ
-          <select id="regGender"><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
-        </label>
-        <label>দেশ
-          <select id="regCountry"><option>Bangladesh</option><option>India</option><option>Pakistan</option><option>USA</option><option>UK</option><option>Canada</option><option>Other</option></select>
-        </label>
-      </div>
-      <label>নিজের রঙ <input type="color" id="regColor" value="#d6336c"></label>
-      <label>বায়ো<input type="text" id="regBio" maxlength="120" placeholder="নিজের সম্পর্কে এক লাইন..."></label>
-      <p class="hint">রেজিস্টার করলে তোমার একটি ইউনিক BR-ID দেওয়া হবে (যেমন BR-1001)। প্রথম অ্যাকাউন্টটি অ্যাডমিন হবে।</p>
+      <p class="hint">একই নামে দুজন আইডি খুলতে পারবে না — নামটাই তোমার পরিচয়। রেজিস্টার করলে তোমার একটি ইউনিক BR-ID দেওয়া হবে (যেমন BR-1001)। প্রথম অ্যাকাউন্টটি অ্যাডমিন হবে।</p>
       <button type="submit" class="primary-btn">অ্যাকাউন্ট খুলো</button>
     </form>
     <p id="authError" class="error" hidden></p>
@@ -164,7 +152,7 @@
       <div id="panel-settings" class="panel-view" hidden>
         <h2>⚙️ সেটিংস / প্রোফাইল</h2>
         <form id="profileForm" class="auth-form">
-          <label>নিকনেম<input id="pfNickname" maxlength="20"></label>
+          <label>নিকনেম<input id="pfNickname" maxlength="20" disabled title="নাম বদলানো যায় না — একই নামে দুজন আইডি খুলতে পারবে না"></label>
           <label>নিজের রঙ<input type="color" id="pfColor"></label>
           <label>স্ট্যাটাস
             <select id="pfStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
