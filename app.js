@@ -160,23 +160,34 @@ function validNickname(nickname) {
   return n.length >= 3 && n.length <= 20 && !/[@\/]/.test(n);
 }
 
+// Attach the failing step to a permission error so the next failure says WHERE it stopped.
+function tagStep(err, step) {
+  if (err && (err.code === "permission-denied" || /permission/i.test(err.message || ""))) {
+    err.message = (err.message || "Missing or insufficient permissions") + " [ধাপ: " + step + "]";
+  }
+  return err;
+}
 async function register(nickname, password) {
   nickname = (nickname || "").trim();
   if (!validNickname(nickname)) throw { code: "bad-name" };
   if (!password || password.length < 6) throw { code: "auth/weak-password" };
   const key = nickname.toLowerCase();
+  let step = "নাম যাচাই";
   // 1. Name must be free (public claim doc — readable before sign-in).
-  const claimSnap = await getDoc(doc(db, "usernames", key));
+  const claimSnap = await getDoc(doc(db, "usernames", key)).catch(e => { throw tagStep(e, step); });
   if (claimSnap.exists()) throw { code: "name-taken" };
   // 2. Create the Firebase Auth user with the hidden internal email.
+  step = "অ্যাকাউন্ট তৈরি";
   const email = await internalEmailFor(nickname);
-  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  const cred = await createUserWithEmailAndPassword(auth, email, password).catch(e => { throw tagStep(e, step); });
   const uid = cred.user.uid;
   try {
     // 3. A legacy profile with this nickname (from the old email system)
     //    also blocks the name — now that we are signed in we can check.
+    step = "পুরনো নাম যাচাই";
     const legacy = await getDocs(query(collection(db, "users"), where("nickname", "==", nickname), limit(1)));
     if (!legacy.empty) throw { code: "name-taken" };
+    step = "BR-ID বরাদ্দ";
     const brId = await assignBrId();
     const profile = {
       uid, brId, nickname, email,
@@ -187,14 +198,19 @@ async function register(nickname, password) {
       messageCount: 0, weekCount: 0, monthCount: 0,
       createdAt: serverTimestamp()
     };
+    step = "প্রোফাইল তৈরি";
     await setDoc(doc(db, "users", uid), profile);
     // 4. Claim the name (rules reject the write if the name was just taken).
+    step = "নাম দখল";
     await setDoc(doc(db, "usernames", key), { uid, nickname, username: key, email, createdAt: serverTimestamp() });
+    step = "প্রোফাইল নাম";
     await updateProfile(cred.user, { displayName: nickname });
     // 5. First ever account becomes admin (one-time claim in meta/adminClaim).
+    step = "অ্যাডমিন দাবি";
     await claimAdminIfFirst(uid);
     return profile;
   } catch (err) {
+    tagStep(err, step);
     // Roll back the half-created account so the name stays free.
     try { await cred.user.delete(); } catch (_) {}
     throw err;
