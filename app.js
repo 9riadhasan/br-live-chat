@@ -127,14 +127,15 @@ $("modalBackdrop").addEventListener("click", (e) => {
    sign in; if not, ask "You are not registered. Do you want to
    create a new account?" — YES starts registration, NO goes back.
    Every user gets a permanent numeric User ID (first user: 1, then 2, 3, ...)
-   shown as BR 1, BR 2, ... IDs never change and never repeat.
+   shown as just the number — 1, 2, 3. No BR prefix. IDs never change
+   and never repeat.
    No email is asked from the user. Firebase Auth still needs an
    email internally, so each nickname gets a deterministic internal
    address (br_<hash>@brlive.chat) that nobody ever sees or types.
    Uniqueness: the nickname is claimed in the public `usernames`
    collection (doc id = lowercase name). One name = one account.
    Passwords live only in Firebase Auth (hashed) — never in Firestore. */
-const USER_ID_BASE = 0; // first registered user gets ID 1 (BR 1), then 2, 3, ...
+const USER_ID_BASE = 0; // first registered user gets ID 1, then 2, 3, ...
 const AVATAR_PRESETS = ["Felix", "Aneka", "Jasper", "Molly", "Oliver", "Luna", "Max", "Zoe"];
 const presetAvatarUrl = (seed) => `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(seed)}`;
 
@@ -147,7 +148,7 @@ async function assignBrId() {
   const nextFrom = (snap) => {
     const cur = snap.exists() ? (snap.data().userCount ?? USER_ID_BASE) : USER_ID_BASE;
     const next = cur + 1;
-    return { userId: next, brId: "BR " + next, next };
+    return { userId: next, brId: String(next), next };
   };
   try {
     return await runTransaction(db, async (tx) => {
@@ -217,7 +218,7 @@ async function register(nickname, password) {
     step = "পুরনো নাম যাচাই";
     const legacy = await getDocs(query(collection(db, "users"), where("nickname", "==", nickname), limit(1)));
     if (!legacy.empty) throw { code: "name-taken" };
-    step = "BR-ID বরাদ্দ";
+    step = "আইডি বরাদ্দ";
     const { userId, brId } = await assignBrId();
     const profile = {
       uid, userId, brId, nickname, email,
@@ -826,7 +827,7 @@ $("userSearch").addEventListener("input", async (e) => {
   const q = e.target.value.trim().toLowerCase();
   if (q.length < 2) { $("searchResults").innerHTML = ""; return; }
   const all = Object.values(state.usersById);
-  const qnum = q.replace(/^br[\s-]?/i, "").trim(); // "BR 1", "BR-1" or "1" all find the user
+  const qnum = q.replace(/^br[\s-]?/i, "").trim(); // "1" — and "BR 1" still finds the user too
   const hits = all.filter(u =>
     u.nickname.toLowerCase().includes(q)
     || (u.brId || "").toLowerCase().includes(q)
