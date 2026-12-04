@@ -121,11 +121,11 @@ $("modalBackdrop").addEventListener("click", (e) => {
    AUTH + PROFILES
    ============================================================ */
 async function assignBrId() {
-  // Sequential BR-IDs via a counter document: BR-1001, BR-1002, ...
+  // Sequential BR-IDs via a counter document: BR-1, BR-2, ...
   const counterRef = doc(db, "meta", "counters");
   return runTransaction(db, async (tx) => {
     const snap = await tx.get(counterRef);
-    const next = (snap.exists() ? (snap.data().userCount || 1000) : 1000) + 1;
+    const next = (snap.exists() ? (snap.data().userCount || 0) : 0) + 1;
     tx.set(counterRef, { userCount: next }, { merge: true });
     return "BR-" + next;
   });
