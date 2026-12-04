@@ -140,33 +140,25 @@ const AVATAR_PRESETS = ["Felix", "Aneka", "Jasper", "Molly", "Oliver", "Luna", "
 const presetAvatarUrl = (seed) => `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(seed)}`;
 
 async function assignBrId() {
-  // Sequential numeric User IDs via a counter document: 1, 2, 3, ...
-  // The transaction is atomic (no two users get the same ID).
-  // If the transaction itself is refused, fall back to a plain
-  // read + update — the same rules allow that read and write.
+  // Sequential numeric User IDs: 1, 2, 3, ...
+  // Plain read + write only — no transaction. Every operation here is
+  // allowed by the rules for a signed-in user. After taking a number,
+  // double-check no existing profile already owns it; if so, retry
+  // with the next number (up to 5 times).
   const counterRef = doc(db, "meta", "counters");
-  const nextFrom = (snap) => {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const snap = await getDoc(counterRef);
     const cur = snap.exists() ? (snap.data().userCount ?? USER_ID_BASE) : USER_ID_BASE;
     const next = cur + 1;
-    return { userId: next, brId: String(next), next };
-  };
-  try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(counterRef);
-      const { userId, brId, next } = nextFrom(snap);
-      tx.set(counterRef, { userCount: next }, { merge: true });
-      return { userId, brId };
-    });
-  } catch (e) {
-    if (e && (e.code === "permission-denied" || /permission/i.test(e.message || ""))) {
-      const snap = await getDoc(counterRef);
-      const { userId, brId, next } = nextFrom(snap);
-      try { await updateDoc(counterRef, { userCount: next }); }
-      catch (_) { await setDoc(counterRef, { userCount: next }, { merge: true }); }
-      return { userId, brId };
+    try { await updateDoc(counterRef, { userCount: next }); }
+    catch (e) {
+      if (e && e.code === "not-found") await setDoc(counterRef, { userCount: next }, { merge: true });
+      else throw e;
     }
-    throw e;
+    const dup = await getDocs(query(collection(db, "users"), where("userId", "==", next), limit(1)));
+    if (dup.empty) return { userId: next, brId: String(next) };
   }
+  throw { code: "id-failed" };
 }
 async function shaHex(str) {
   if (crypto?.subtle) {
@@ -464,6 +456,7 @@ function friendlyAuthError(err) {
     "name-taken": "এই নামে আগেই আইডি আছে। অন্য নাম নাও।",
     "name-not-found": "এই নামে কোনো আইডি নেই। আগে অ্যাকাউন্ট খুলো।",
     "password-mismatch": "পাসওয়ার্ড দুটো মিলছে না। আবার লেখো।",
+    "id-failed": "আইডি বরাদ্দ করা যায়নি — আবার চেষ্টা করো।",
     "auth/email-already-in-use": "এই নামে আগেই আইডি আছে।",
     "auth/weak-password": "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।",
     "auth/user-not-found": "এই নামে কোনো আইডি নেই।",
