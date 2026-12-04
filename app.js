@@ -8,7 +8,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, updateProfile
+  signOut, onAuthStateChanged, updateProfile,
+  setPersistence, browserLocalPersistence, browserSessionPersistence,
+  reauthenticateWithCredential, EmailAuthProvider, updatePassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc,
@@ -120,37 +122,51 @@ $("modalBackdrop").addEventListener("click", (e) => {
 /* ============================================================
    AUTH + PROFILES
    ============================================================ */
+/* ---------- Classic AVACS auth: CONNECT + numeric User IDs ----------
+   One CONNECT button: nickname + password. If the name is registered,
+   sign in; if not, ask "You are not registered. Do you want to
+   create a new account?" — YES starts registration, NO goes back.
+   Every user gets a permanent numeric User ID (first user: 100025)
+   shown as BR-100025. IDs never change and never repeat.
+   No email is asked from the user. Firebase Auth still needs an
+   email internally, so each nickname gets a deterministic internal
+   address (br_<hash>@brlive.chat) that nobody ever sees or types.
+   Uniqueness: the nickname is claimed in the public `usernames`
+   collection (doc id = lowercase name). One name = one account.
+   Passwords live only in Firebase Auth (hashed) — never in Firestore. */
+const USER_ID_BASE = 100024; // first registered user gets 100025
+const AVATAR_PRESETS = ["Felix", "Aneka", "Jasper", "Molly", "Oliver", "Luna", "Max", "Zoe"];
+const presetAvatarUrl = (seed) => `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(seed)}`;
+
 async function assignBrId() {
-  // Sequential BR-IDs via a counter document: BR-1, BR-2, ...
-  // The transaction is atomic (no two users get the same BR-ID).
+  // Sequential numeric User IDs via a counter document: 100025, 100026, ...
+  // The transaction is atomic (no two users get the same ID).
   // If the transaction itself is refused, fall back to a plain
   // read + update — the same rules allow that read and write.
   const counterRef = doc(db, "meta", "counters");
+  const nextFrom = (snap) => {
+    const cur = snap.exists() ? (snap.data().userCount ?? USER_ID_BASE) : USER_ID_BASE;
+    const next = cur + 1;
+    return { userId: next, brId: "BR-" + next, next };
+  };
   try {
     return await runTransaction(db, async (tx) => {
       const snap = await tx.get(counterRef);
-      const next = (snap.exists() ? (snap.data().userCount || 0) : 0) + 1;
+      const { userId, brId, next } = nextFrom(snap);
       tx.set(counterRef, { userCount: next }, { merge: true });
-      return "BR-" + next;
+      return { userId, brId };
     });
   } catch (e) {
     if (e && (e.code === "permission-denied" || /permission/i.test(e.message || ""))) {
       const snap = await getDoc(counterRef);
-      const next = (snap.exists() ? (snap.data().userCount || 0) : 0) + 1;
+      const { userId, brId, next } = nextFrom(snap);
       try { await updateDoc(counterRef, { userCount: next }); }
       catch (_) { await setDoc(counterRef, { userCount: next }, { merge: true }); }
-      return "BR-" + next;
+      return { userId, brId };
     }
     throw e;
   }
 }
-
-/* ---------- Username-only auth ----------
-   No email is asked from the user. Firebase Auth still needs an
-   email internally, so each username gets a deterministic internal
-   address (br_<hash>@brlive.chat) that nobody ever sees or types.
-   Uniqueness: the username is claimed in the public `usernames`
-   collection (doc id = lowercase name). One name = one account. */
 async function shaHex(str) {
   if (crypto?.subtle) {
     const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
@@ -202,9 +218,9 @@ async function register(nickname, password) {
     const legacy = await getDocs(query(collection(db, "users"), where("nickname", "==", nickname), limit(1)));
     if (!legacy.empty) throw { code: "name-taken" };
     step = "BR-ID বরাদ্দ";
-    const brId = await assignBrId();
+    const { userId, brId } = await assignBrId();
     const profile = {
-      uid, brId, nickname, email,
+      uid, userId, brId, nickname, email,
       gender: "male", country: "Bangladesh", color: "#d6336c", bio: "",
       avatarUrl: "", status: "online", role: "user",
       banned: false, suspendedUntil: null,
@@ -233,6 +249,7 @@ async function register(nickname, password) {
 
 // First account becomes admin: whoever claims meta/adminClaim first wins.
 // Later users find the claim taken and stay regular users.
+// Transaction first; if transactions are refused, plain read + create.
 async function claimAdminIfFirst(uid) {
   const ref = doc(db, "meta", "adminClaim");
   try {
@@ -240,6 +257,15 @@ async function claimAdminIfFirst(uid) {
       const snap = await tx.get(ref);
       if (!snap.exists()) tx.set(ref, { uid, claimedAt: serverTimestamp() });
     });
+  } catch (e) {
+    if (e && (e.code === "permission-denied" || /permission/i.test(e.message || ""))) {
+      try {
+        const snap = await getDoc(ref);
+        if (!snap.exists()) await setDoc(ref, { uid, claimedAt: serverTimestamp() });
+      } catch (_) { return; }
+    } else { return; }
+  }
+  try {
     const snap = await getDoc(ref);
     if (snap.exists() && snap.data().uid === uid) {
       await updateDoc(doc(db, "users", uid), { role: "admin" });
@@ -277,6 +303,13 @@ onAuthStateChanged(auth, async (user) => {
   if (state.profile.banned) {
     toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।"); await signOut(auth); return;
   }
+  // Right after registration the profile-setup screen runs first.
+  if (state.deferEnterApp) { fillProfileForm(); return; }
+  await enterApp();
+});
+
+// Enter the main app after a successful login / registration.
+async function enterApp() {
   $("authView").hidden = true; $("appView").hidden = false; $("meBox").hidden = false;
   $("meAvatar").src = avatarOf(state.profile);
   $("meName").textContent = state.profile.nickname;
@@ -293,34 +326,135 @@ onAuthStateChanged(auth, async (user) => {
   subscribeAnnouncements();
   await joinRoom(state.currentRoomId, true);
   showView("community");
+}
+
+/* ---------- Auth form wiring: classic AVACS CONNECT ---------- */
+state.deferEnterApp = false;   // true while the one-time profile setup runs
+state.rememberMe = true;
+state.pendingConnect = null;   // { nickname, password } waiting on the confirm
+
+function showAuthForm(id) {
+  ["connectForm", "registerForm", "profileSetupForm"].forEach(f => $(f).hidden = f !== id);
+  hideAuthMsg(); setAuthLoading(null);
+}
+function showAuthError(msg) { $("authError").textContent = msg; $("authError").hidden = false; }
+function showAuthInfo(msg) { $("authInfo").textContent = msg; $("authInfo").hidden = false; }
+function hideAuthMsg() { $("authError").hidden = true; $("authInfo").hidden = true; }
+function setAuthLoading(text) {
+  $("authLoading").hidden = !text;
+  if (text) $("authLoadingText").textContent = text;
+  $("connectBtn").disabled = !!text; $("registerBtn").disabled = !!text;
+}
+
+// CONNECT: registered nickname -> sign in; new nickname -> AVACS confirm.
+$("connectForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const nickname = $("connectNickname").value.trim();
+  const password = $("connectPassword").value;
+  state.rememberMe = $("rememberMe").checked;
+  hideAuthMsg(); setAuthLoading("কানেক্ট হচ্ছে...");
+  try {
+    if (!validNickname(nickname)) throw { code: "bad-name" };
+    if (!password) throw { code: "auth/weak-password" };
+    await setPersistence(auth, state.rememberMe ? browserLocalPersistence : browserSessionPersistence);
+    const claim = await getDoc(doc(db, "usernames", nickname.toLowerCase()));
+    if (!claim.exists()) {
+      // Not registered — ask before creating (classic AVACS behavior).
+      state.pendingConnect = { nickname, password };
+      setAuthLoading(null);
+      openModal("confirmModal");
+      return;
+    }
+    await signInWithEmailAndPassword(auth, claim.data().email, password);
+    // onAuthStateChanged enters the app (profile + chats restored).
+  } catch (err) {
+    setAuthLoading(null);
+    showAuthError("লগইন হয়নি: " + friendlyAuthError(err));
+  }
+});
+$("confirmYes").addEventListener("click", () => {
+  closeModals();
+  $("regNickname").value = state.pendingConnect?.nickname || "";
+  $("regPassword").value = state.pendingConnect?.password || "";
+  $("regPassword2").value = state.pendingConnect?.password || "";
+  showAuthForm("registerForm");
+  $("regPassword").focus();
+});
+$("confirmNo").addEventListener("click", () => { closeModals(); showAuthForm("connectForm"); });
+$("backToLogin").addEventListener("click", () => showAuthForm("connectForm"));
+$("forgotPwLink").addEventListener("click", () => {
+  showAuthInfo("পাসওয়ার্ড ভুলে গেলে অ্যাডমিনের সাথে যোগাযোগ করো। অ্যাডমিন তোমার অ্যাকাউন্ট মুছে দিলে একই নামে আবার নতুন করে খুলতে পারবে।");
 });
 
-/* ---------- Auth form wiring ---------- */
-$("tabLogin").addEventListener("click", () => {
-  $("tabLogin").classList.add("active"); $("tabRegister").classList.remove("active");
-  $("loginForm").hidden = false; $("registerForm").hidden = true;
-});
-$("tabRegister").addEventListener("click", () => {
-  $("tabRegister").classList.add("active"); $("tabLogin").classList.remove("active");
-  $("registerForm").hidden = false; $("loginForm").hidden = true;
-});
-$("loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const nickname = $("loginUsername").value.trim();
-  try {
-    if (!validNickname(nickname)) throw { code: "name-not-found" };
-    const claim = await getDoc(doc(db, "usernames", nickname.toLowerCase()));
-    if (!claim.exists()) throw { code: "name-not-found" };
-    await signInWithEmailAndPassword(auth, claim.data().email, $("loginPassword").value);
-  }
-  catch (err) { $("authError").textContent = "লগইন হয়নি: " + friendlyAuthError(err); $("authError").hidden = false; }
-});
+// Registration: nickname + password + confirm, then one-time profile setup.
 $("registerForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const nickname = $("regNickname").value.trim();
+  const pw = $("regPassword").value, pw2 = $("regPassword2").value;
+  hideAuthMsg(); setAuthLoading("অ্যাকাউন্ট তৈরি হচ্ছে...");
   try {
-    await register($("regNickname").value.trim(), $("regPassword").value);
+    if (pw !== pw2) throw { code: "password-mismatch" };
+    await setPersistence(auth, state.rememberMe ? browserLocalPersistence : browserSessionPersistence);
+    state.deferEnterApp = true; // profile setup runs before entering the app
+    const profile = await register(nickname, pw);
+    state.profile = profile;
+    setAuthLoading(null);
+    showProfileSetup();
     toast("স্বাগতম! তোমার অ্যাকাউন্ট তৈরি হয়েছে।");
-  } catch (err) { $("authError").textContent = "অ্যাকাউন্ট খোলা যায়নি: " + friendlyAuthError(err); $("authError").hidden = false; }
+  } catch (err) {
+    state.deferEnterApp = false;
+    setAuthLoading(null);
+    showAuthError("অ্যাকাউন্ট খোলা যায়নি: " + friendlyAuthError(err));
+  }
+});
+
+let setupAvatar = "";
+function showProfileSetup() {
+  const p = state.profile || {};
+  setupAvatar = presetAvatarUrl(AVATAR_PRESETS[0]);
+  $("avatarPick").innerHTML = AVATAR_PRESETS.map((s, i) =>
+    `<img src="${presetAvatarUrl(s)}" data-seed="${s}" class="${i === 0 ? "selected" : ""}" alt="avatar">`).join("");
+  $("avatarPick").querySelectorAll("img").forEach(img => img.addEventListener("click", () => {
+    $("avatarPick").querySelectorAll("img").forEach(x => x.classList.remove("selected"));
+    img.classList.add("selected"); setupAvatar = presetAvatarUrl(img.dataset.seed);
+  }));
+  $("setupColor").value = p.color || "#d6336c";
+  $("setupCountry").value = p.country || "Bangladesh";
+  $("setupGender").value = p.gender || "";
+  $("setupStatus").value = p.status || "online";
+  $("setupBio").value = p.bio || "";
+  $("setupAvatarFile").value = "";
+  showAuthForm("profileSetupForm");
+}
+$("profileSetupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const updates = {
+    avatarUrl: setupAvatar, color: $("setupColor").value,
+    country: $("setupCountry").value, gender: $("setupGender").value || "",
+    status: $("setupStatus").value, bio: $("setupBio").value.trim()
+  };
+  const file = $("setupAvatarFile").files[0];
+  setAuthLoading("প্রোফাইল সংরক্ষণ হচ্ছে...");
+  try {
+    if (file) {
+      try {
+        const snap = await uploadBytes(ref(storage, `avatars/${state.user.uid}/${Date.now()}_${file.name}`), file);
+        updates.avatarUrl = await getDownloadURL(snap.ref);
+      } catch (_) { toast("ছবি আপলোড হয়নি — Storage চালু হলে কাজ করবে। অ্যাভাটার ব্যবহার করা হয়েছে।"); }
+    }
+    await updateDoc(doc(db, "users", state.user.uid), updates);
+    state.profile = { ...state.profile, ...updates };
+    state.deferEnterApp = false;
+    setAuthLoading(null);
+    await enterApp();
+  } catch (err) {
+    setAuthLoading(null);
+    showAuthError("প্রোফাইল সংরক্ষণ হয়নি: " + friendlyAuthError(err));
+  }
+});
+$("skipSetup").addEventListener("click", async () => {
+  state.deferEnterApp = false;
+  await enterApp();
 });
 $("logoutBtn").addEventListener("click", async () => { setOnline(false); await signOut(auth); });
 function friendlyAuthError(err) {
@@ -328,11 +462,13 @@ function friendlyAuthError(err) {
     "bad-name": "নাম ৩-২০ অক্ষরের হতে হবে, @ বা / থাকা যাবে না।",
     "name-taken": "এই নামে আগেই আইডি আছে। অন্য নাম নাও।",
     "name-not-found": "এই নামে কোনো আইডি নেই। আগে অ্যাকাউন্ট খুলো।",
+    "password-mismatch": "পাসওয়ার্ড দুটো মিলছে না। আবার লেখো।",
     "auth/email-already-in-use": "এই নামে আগেই আইডি আছে।",
     "auth/weak-password": "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।",
     "auth/user-not-found": "এই নামে কোনো আইডি নেই।",
     "auth/wrong-password": "পাসওয়ার্ড ভুল।",
     "auth/invalid-credential": "নাম বা পাসওয়ার্ড ভুল।",
+    "auth/requires-recent-login": "আবার লগইন করে চেষ্টা করো।",
     "auth/too-many-requests": "অনেকবার চেষ্টা করেছো — কিছুক্ষণ পরে আবার চেষ্টা করো।"
   };
   return map[err.code] || err.message;
@@ -342,13 +478,15 @@ function friendlyAuthError(err) {
 function fillProfileForm() {
   const p = state.profile; if (!p) return;
   $("pfNickname").value = p.nickname; $("pfColor").value = p.color || "#d6336c";
+  $("pfCountry").value = p.country || "Bangladesh"; $("pfGender").value = p.gender || "";
   $("pfStatus").value = p.status || "online"; $("pfBio").value = p.bio || "";
   $("pfAvatarPreview").src = avatarOf(p);
 }
 $("profileForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const updates = {
-    color: $("pfColor").value, status: $("pfStatus").value, bio: $("pfBio").value.trim()
+    color: $("pfColor").value, country: $("pfCountry").value, gender: $("pfGender").value || "",
+    status: $("pfStatus").value, bio: $("pfBio").value.trim()
   };
   const file = $("pfAvatar").files[0];
   if (file) {
@@ -360,6 +498,24 @@ $("profileForm").addEventListener("submit", async (e) => {
   $("meAvatar").src = avatarOf(state.profile); $("meName").textContent = state.profile.nickname;
   $("meName").style.color = colorOf(state.profile);
   toast("প্রোফাইল সংরক্ষণ হয়েছে।");
+});
+
+/* ---------- Change password (re-authenticate, then update) ---------- */
+$("passwordForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const cur = $("pwCurrent").value, nw = $("pwNew").value, nw2 = $("pwNew2").value;
+  $("pwMsg").hidden = true;
+  try {
+    if (nw !== nw2) throw { code: "password-mismatch" };
+    if (nw.length < 6) throw { code: "auth/weak-password" };
+    const cred = EmailAuthProvider.credential(state.profile.email, cur);
+    await reauthenticateWithCredential(state.user, cred);
+    await updatePassword(state.user, nw);
+    $("pwCurrent").value = $("pwNew").value = $("pwNew2").value = "";
+    toast("পাসওয়ার্ড বদলে গেছে।");
+  } catch (err) {
+    $("pwMsg").textContent = friendlyAuthError(err); $("pwMsg").hidden = false;
+  }
 });
 
 /* ============================================================
@@ -670,8 +826,11 @@ $("userSearch").addEventListener("input", async (e) => {
   const q = e.target.value.trim().toLowerCase();
   if (q.length < 2) { $("searchResults").innerHTML = ""; return; }
   const all = Object.values(state.usersById);
+  const qnum = q.replace(/^br-?/i, ""); // "BR-100025" or "100025" both find the user
   const hits = all.filter(u =>
-    u.nickname.toLowerCase().includes(q) || (u.brId || "").toLowerCase() === q);
+    u.nickname.toLowerCase().includes(q)
+    || (u.brId || "").toLowerCase().includes(q)
+    || (u.userId != null && String(u.userId).includes(qnum)));
   $("searchResults").innerHTML = hits.map(userRow).join("") || "<li>কাউকে পাওয়া যায়নি।</li>";
   bindUserRows($("searchResults"));
 });
