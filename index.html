@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -50,7 +50,6 @@
         <span class="pill-label">Password</span>
         <input type="password" id="connectPassword" required autocomplete="current-password" aria-label="Password">
       </div>
-      <label class="check"><input type="checkbox" id="rememberMe" checked> লগইন মনে রাখো</label>
       <div class="auth-btn-row">
         <button type="button" class="pill-btn" id="changeNickBtn">Change</button>
         <button type="submit" class="pill-btn" id="connectBtn">Enter</button>
@@ -243,7 +242,6 @@
   <div id="confirmModal" class="modal center" hidden>
     <h3>New user?</h3>
     <p>Nick '<span id="confirmNick"></span>' is unknown. Are you new here?</p>
-    <p class="muted">এই নামে কোনো অ্যাকাউন্ট নেই। তুমি কি নতুন এখানে?</p>
     <div class="modal-actions">
       <button id="confirmYes" class="pill-btn">Yes</button>
       <button id="confirmNo" class="pill-btn">No</button>
@@ -254,7 +252,6 @@
   <div id="invalidPwModal" class="modal center" hidden>
     <h3>❗ Invalid password</h3>
     <p>You entered incorrect password for nick '<span id="invalidPwNick"></span>'. You can correct the entered data or send password to email. If you are new here please choose another nickname because this one is already taken.</p>
-    <p class="muted">আমাদের এখানে ইমেইল নেই, তাই পাসওয়ার্ড ইমেইলে পাঠানো যাবে না — পাসওয়ার্ড ভুলে গেলে অ্যাডমিনের সাহায্য লাগবে।</p>
     <div class="modal-actions">
       <button id="invalidPwCorrect" class="pill-btn">To correct</button>
       <button id="invalidPwForgot" class="pill-btn">Forgot password</button>
@@ -326,6 +323,6 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>
