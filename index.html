@@ -30,29 +30,57 @@
   </div>
 </header>
 
-<!-- ================= AUTH VIEW ================= -->
+<!-- ================= AUTH VIEW (classic AVACS CONNECT) ================= -->
 <main id="authView" class="view">
-  <div class="auth-card">
+  <div class="auth-card compact">
     <h1>💬 BR Live Chat</h1>
     <p class="tagline">বাংলাদেশের নিজস্ব লাইভ চ্যাট — বন্ধু বানাও, আড্ডা দাও, লাইভ থাকো।</p>
-    <div class="tabs">
-      <button id="tabLogin" class="tab active">লগইন</button>
-      <button id="tabRegister" class="tab">নতুন অ্যাকাউন্ট</button>
-    </div>
 
-    <form id="loginForm" class="auth-form">
-      <label>ইউজার নাম<input type="text" id="loginUsername" required placeholder="যেমন: Riad"></label>
-      <label>পাসওয়ার্ড<input type="password" id="loginPassword" required placeholder="••••••••"></label>
-      <button type="submit" class="primary-btn">লগইন করো</button>
+    <!-- CONNECT: nickname + password, one button (classic AVACS) -->
+    <form id="connectForm" class="auth-form">
+      <label>নিকনেম<input type="text" id="connectNickname" required maxlength="20" placeholder="তোমার নিকনেম" autocomplete="username"></label>
+      <label>পাসওয়ার্ড<input type="password" id="connectPassword" required placeholder="পাসওয়ার্ড" autocomplete="current-password"></label>
+      <label class="check"><input type="checkbox" id="rememberMe" checked> লগইন মনে রাখো</label>
+      <button type="submit" class="primary-btn connect-btn" id="connectBtn">CONNECT</button>
+      <button type="button" class="link-btn" id="forgotPwLink">পাসওয়ার্ড ভুলে গেছো?</button>
     </form>
 
+    <!-- Registration (shown after YES on the not-registered confirm) -->
     <form id="registerForm" class="auth-form" hidden>
-      <label>ইউজার নাম *<input type="text" id="regNickname" required maxlength="20" placeholder="যেমন: Riad"></label>
-      <label>পাসওয়ার্ড *<input type="password" id="regPassword" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষর"></label>
-      <p class="hint">একই নামে দুজন আইডি খুলতে পারবে না — নামটাই তোমার পরিচয়। রেজিস্টার করলে তোমার একটি ইউনিক BR-ID দেওয়া হবে (যেমন BR-1)। প্রথম অ্যাকাউন্টটি অ্যাডমিন হবে।</p>
-      <button type="submit" class="primary-btn">অ্যাকাউন্ট খুলো</button>
+      <p class="hint">নতুন অ্যাকাউন্ট — একই নামে দুজন আইডি খুলতে পারবে না। নামটাই তোমার পরিচয়।</p>
+      <label>নিকনেম *<input type="text" id="regNickname" required maxlength="20" placeholder="যেমন: Riad" autocomplete="username"></label>
+      <label>পাসওয়ার্ড *<input type="password" id="regPassword" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষর" autocomplete="new-password"></label>
+      <label>পাসওয়ার্ড আবার *<input type="password" id="regPassword2" required minlength="6" placeholder="পাসওয়ার্ড আবার লেখো" autocomplete="new-password"></label>
+      <p class="hint">রেজিস্টার করলে তোমার একটি স্থায়ী নম্বর আইডি দেওয়া হবে (যেমন BR-100025)। প্রথম অ্যাকাউন্টটি অ্যাডমিন হবে।</p>
+      <button type="submit" class="primary-btn connect-btn" id="registerBtn">অ্যাকাউন্ট তৈরি করো</button>
+      <button type="button" class="link-btn" id="backToLogin">← লগইনে ফিরে যাও</button>
     </form>
+
+    <!-- Profile setup (once, right after registration) -->
+    <form id="profileSetupForm" class="auth-form" hidden>
+      <p class="hint">তোমার প্রোফাইল সাজাও — পরে সেটিংস থেকেও বদলাতে পারবে।</p>
+      <div class="avatar-pick" id="avatarPick"></div>
+      <label>নিজের রঙ<input type="color" id="setupColor" value="#d6336c"></label>
+      <label>দেশ
+        <select id="setupCountry">
+          <option>Bangladesh</option><option>India</option><option>Pakistan</option><option>Nepal</option><option>Sri Lanka</option><option>Myanmar</option><option>Malaysia</option><option>Singapore</option><option>Saudi Arabia</option><option>United Arab Emirates</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>Bahrain</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Australia</option><option>অন্যান্য</option>
+        </select>
+      </label>
+      <label>লিঙ্গ (ঐচ্ছিক)
+        <select id="setupGender"><option value="">বলতে চাই না</option><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
+      </label>
+      <label>স্ট্যাটাস
+        <select id="setupStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
+      </label>
+      <label>আমার সম্পর্কে<input id="setupBio" maxlength="120" placeholder="নিজের সম্পর্কে কিছু লেখো..."></label>
+      <label>প্রোফাইল ছবি (ঐচ্ছিক)<input type="file" id="setupAvatarFile" accept="image/*"></label>
+      <button type="submit" class="primary-btn connect-btn">সংরক্ষণ করে ঢুকো</button>
+      <button type="button" class="link-btn" id="skipSetup">পরে করবো →</button>
+    </form>
+
+    <p id="authLoading" class="loading" hidden><span class="spinner"></span> <span id="authLoadingText">কানেক্ট হচ্ছে...</span></p>
     <p id="authError" class="error" hidden></p>
+    <p id="authInfo" class="hint" hidden></p>
   </div>
 </main>
 
@@ -123,7 +151,7 @@
       </div>
       <div id="panel-search" class="panel-view" hidden>
         <h2>🔍 ইউজার খুঁজো</h2>
-        <input id="userSearch" type="search" placeholder="নিকনেম বা BR-ID লেখো...">
+        <input id="userSearch" type="search" placeholder="নিকনেম, নম্বর আইডি বা BR-ID লেখো...">
         <ul id="searchResults" class="user-list"></ul>
       </div>
       <div id="panel-leaderboard" class="panel-view" hidden>
@@ -154,6 +182,14 @@
         <form id="profileForm" class="auth-form">
           <label>নিকনেম<input id="pfNickname" maxlength="20" disabled title="নাম বদলানো যায় না — একই নামে দুজন আইডি খুলতে পারবে না"></label>
           <label>নিজের রঙ<input type="color" id="pfColor"></label>
+          <label>দেশ
+            <select id="pfCountry">
+              <option>Bangladesh</option><option>India</option><option>Pakistan</option><option>Nepal</option><option>Sri Lanka</option><option>Myanmar</option><option>Malaysia</option><option>Singapore</option><option>Saudi Arabia</option><option>United Arab Emirates</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>Bahrain</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Australia</option><option>অন্যান্য</option>
+            </select>
+          </label>
+          <label>লিঙ্গ
+            <select id="pfGender"><option value="">বলতে চাই না</option><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
+          </label>
           <label>স্ট্যাটাস
             <select id="pfStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
           </label>
@@ -162,6 +198,14 @@
           <img id="pfAvatarPreview" class="avatar-lg" alt="">
           <button class="primary-btn" type="submit">সংরক্ষণ করো</button>
         </form>
+        <h3 class="sub-head">পাসওয়ার্ড বদলাও</h3>
+        <form id="passwordForm" class="auth-form">
+          <label>বর্তমান পাসওয়ার্ড<input type="password" id="pwCurrent" required></label>
+          <label>নতুন পাসওয়ার্ড<input type="password" id="pwNew" required minlength="6"></label>
+          <label>নতুন পাসওয়ার্ড আবার<input type="password" id="pwNew2" required minlength="6"></label>
+          <button class="primary-btn" type="submit">পাসওয়ার্ড বদলাও</button>
+        </form>
+        <p id="pwMsg" class="error" hidden></p>
       </div>
       <div id="panel-help" class="panel-view" hidden>
         <h2>❓ সাহায্য</h2>
@@ -180,6 +224,17 @@
 
 <!-- ================= MODALS ================= -->
 <div id="modalBackdrop" class="modal-backdrop" hidden>
+  <!-- Not-registered confirm (classic AVACS style) -->
+  <div id="confirmModal" class="modal" hidden>
+    <h3>নতুন ইউজার?</h3>
+    <p id="confirmText" class="muted">You are not registered. Do you want to create a new account?</p>
+    <p class="muted">তুমি এখনো রেজিস্টার করোনি। নতুন অ্যাকাউন্ট খুলতে চাও?</p>
+    <div class="modal-actions">
+      <button id="confirmYes" class="primary-btn">YES — অ্যাকাউন্ট খুলো</button>
+      <button id="confirmNo" class="mini-btn">NO — ফিরে যাও</button>
+    </div>
+  </div>
+
   <!-- Profile modal -->
   <div id="profileModal" class="modal" hidden>
     <button class="modal-close" data-close>✕</button>
