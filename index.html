@@ -4,8 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=5">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+<link rel="stylesheet" href="styles.css?v=6">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23d6336c'/><path d='M50 22a26 26 0 0 0-25 33l4 12 13-5a26 26 0 0 0 8 1 26 26 0 0 0 0-41z' fill='white'/><circle cx='38' cy='48' r='5' fill='%23d6336c'/><circle cx='50' cy='48' r='5' fill='%23d6336c'/><circle cx='62' cy='48' r='5' fill='%23d6336c'/></svg>">
 </head>
 <body>
 
@@ -13,14 +16,14 @@
 <header id="topbar">
   <div class="logo">BR <span>Live Chat</span></div>
   <nav class="toolbar" id="toolbar">
-    <button class="tool-btn active" data-view="community" title="Community">👥<span>Community</span></button>
-    <button class="tool-btn" data-view="rooms" title="Rooms">🏠<span>Rooms</span></button>
-    <button class="tool-btn" data-view="messages" title="Messages">✉️<span>Messages</span><i class="badge" id="msgBadge" hidden>0</i></button>
-    <button class="tool-btn" data-view="search" title="Search">🔍<span>Search</span></button>
-    <button class="tool-btn" data-view="leaderboard" title="Leaderboard">🏆<span>Top</span></button>
-    <button class="tool-btn" data-view="admin" id="adminToolBtn" title="Admin" hidden>🛡️<span>Admin</span></button>
-    <button class="tool-btn" data-view="settings" title="Settings">⚙️<span>Settings</span></button>
-    <button class="tool-btn" data-view="help" title="Help">❓<span>Help</span></button>
+    <button class="tool-btn active" data-view="community" data-tip="Community"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Community</span></button>
+    <button class="tool-btn" data-view="rooms" data-tip="Rooms"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>Rooms</span></button>
+    <button class="tool-btn" data-view="messages" data-tip="Messages"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg><span>Messages</span><i class="badge" id="msgBadge" hidden>0</i></button>
+    <button class="tool-btn" data-view="search" data-tip="Search"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><span>Search</span></button>
+    <button class="tool-btn" data-view="leaderboard" data-tip="Leaderboard"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H5a2 2 0 0 0-2 2c0 2 1.5 3.5 4 3.5"/><path d="M17 6h2a2 2 0 0 1 2 2c0 2-1.5 3.5-4 3.5"/></svg><span>Top</span></button>
+    <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
+    <button class="tool-btn" data-view="settings" data-tip="Settings"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></button>
+    <button class="tool-btn" data-view="help" data-tip="Help"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span>Help</span></button>
   </nav>
   <div class="me" id="meBox" hidden>
     <img id="meAvatar" src="" alt="avatar">
@@ -33,7 +36,7 @@
 <!-- ================= AUTH VIEW (classic AVACS CONNECT) ================= -->
 <main id="authView" class="view">
   <div class="auth-card compact">
-    <h1>💬 BR Live Chat</h1>
+    <h1><span class="h-ic big"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span> BR Live Chat</h1>
     <p class="tagline">বাংলাদেশের নিজস্ব লাইভ চ্যাট — বন্ধু বানাও, আড্ডা দাও, লাইভ থাকো।</p>
 
     <!-- CONNECT: nickname + password, one button (classic AVACS) -->
@@ -92,18 +95,18 @@
     <aside class="sidebar" id="sidebar">
       <section class="side-block">
         <div class="side-head">
-          <h2>🏠 রুমসমূহ</h2>
+          <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> রুমসমূহ</h2>
           <button id="createRoomBtn" class="mini-btn">+ নতুন রুম</button>
         </div>
         <input id="roomSearch" type="search" placeholder="রুম খুঁজো...">
         <ul id="roomList" class="room-list"></ul>
       </section>
       <section class="side-block">
-        <h2>🟢 অনলাইন (<span id="onlineCount">0</span>)</h2>
+        <h2><span class="dot on"></span> অনলাইন (<span id="onlineCount">0</span>)</h2>
         <ul id="onlineList" class="user-list"></ul>
       </section>
       <section class="side-block">
-        <h2>🤝 বন্ধুরা</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> বন্ধুরা</h2>
         <ul id="friendList" class="user-list"></ul>
         <h3 class="sub-head">বন্ধুত্বের অনুরোধ</h3>
         <ul id="friendReqList" class="user-list"></ul>
@@ -119,16 +122,16 @@
         </div>
         <div class="chat-head-actions">
           <button id="roomMembersBtn" class="mini-btn">সদস্য</button>
-          <button id="announceBtn" class="mini-btn" hidden>📢 ঘোষণা</button>
+          <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> ঘোষণা</button>
         </div>
       </div>
       <div id="announceBar" class="announce-bar" hidden></div>
       <div id="chatLog" class="chat-log" aria-live="polite"></div>
       <div id="typingBar" class="typing-bar" hidden></div>
       <div class="composer">
-        <button id="emojiBtn" class="icon-btn" title="ইমোজি">😀</button>
+        <button id="emojiBtn" class="icon-btn" title="ইমোজি"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>
         <input id="msgInput" type="text" maxlength="1000" placeholder="মেসেজ লেখো..." autocomplete="off">
-        <label class="icon-btn file-btn" title="ছবি পাঠাও">📷<input type="file" id="imgInput" accept="image/*" hidden></label>
+        <label class="icon-btn file-btn" title="ছবি পাঠাও"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><input type="file" id="imgInput" accept="image/*" hidden></label>
         <button id="sendBtn" class="primary-btn">পাঠাও</button>
       </div>
       <div id="emojiPanel" class="emoji-panel" hidden></div>
@@ -137,25 +140,25 @@
     <!-- RIGHT: panel views (messages / search / leaderboard / admin / settings / help) -->
     <aside class="panel" id="panel">
       <div id="panel-community" class="panel-view">
-        <h2>👥 Community</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Community</h2>
         <p class="muted">অনলাইন ইউজারদের প্রোফাইলে ক্লিক করে প্রাইভেট চ্যাট, বন্ধুত্বের অনুরোধ বা রিপোর্ট করতে পারো।</p>
         <ul id="allUsersList" class="user-list"></ul>
       </div>
       <div id="panel-rooms" class="panel-view" hidden>
-        <h2>🏠 সব রুম</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> সব রুম</h2>
         <ul id="allRoomsList" class="room-list"></ul>
       </div>
       <div id="panel-messages" class="panel-view" hidden>
-        <h2>✉️ প্রাইভেট চ্যাট</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span> প্রাইভেট চ্যাট</h2>
         <ul id="dmList" class="user-list"></ul>
       </div>
       <div id="panel-search" class="panel-view" hidden>
-        <h2>🔍 ইউজার খুঁজো</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span> ইউজার খুঁজো</h2>
         <input id="userSearch" type="search" placeholder="নিকনেম বা আইডি নম্বর লেখো...">
         <ul id="searchResults" class="user-list"></ul>
       </div>
       <div id="panel-leaderboard" class="panel-view" hidden>
-        <h2>🏆 লিডারবোর্ড</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H5a2 2 0 0 0-2 2c0 2 1.5 3.5 4 3.5"/><path d="M17 6h2a2 2 0 0 1 2 2c0 2-1.5 3.5-4 3.5"/></svg></span> লিডারবোর্ড</h2>
         <div class="tabs small">
           <button class="tab lb-tab active" data-lb="week">সাপ্তাহিক</button>
           <button class="tab lb-tab" data-lb="month">মাসিক</button>
@@ -165,7 +168,7 @@
         <p class="muted small">নিয়ম: শুধু আসল মেসেজ গণনা হয়। স্প্যাম / একই মেসেজ বারবার পাঠালে গণনা বাতিল ও অ্যাকাউন্ট সাসপেন্ড হতে পারে।</p>
       </div>
       <div id="panel-admin" class="panel-view" hidden>
-        <h2>🛡️ অ্যাডমিন ড্যাশবোর্ড</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span> অ্যাডমিন ড্যাশবোর্ড</h2>
         <div class="stat-grid" id="adminStats"></div>
         <h3>ইউজার ম্যানেজমেন্ট</h3>
         <ul id="adminUserList" class="user-list"></ul>
@@ -178,7 +181,7 @@
         </form>
       </div>
       <div id="panel-settings" class="panel-view" hidden>
-        <h2>⚙️ সেটিংস / প্রোফাইল</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span> সেটিংস / প্রোফাইল</h2>
         <form id="profileForm" class="auth-form">
           <label>নিকনেম<input id="pfNickname" maxlength="20" disabled title="নাম বদলানো যায় না — একই নামে দুজন আইডি খুলতে পারবে না"></label>
           <label>নিজের রঙ<input type="color" id="pfColor"></label>
@@ -208,7 +211,7 @@
         <p id="pwMsg" class="error" hidden></p>
       </div>
       <div id="panel-help" class="panel-view" hidden>
-        <h2>❓ সাহায্য</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> সাহায্য</h2>
         <ul class="help-list">
           <li><b>রুমে যোগ দাও:</b> বাম পাশের রুমের নামে ক্লিক করো।</li>
           <li><b>প্রাইভেট চ্যাট:</b> অনলাইন তালিকায় কারো নামে ক্লিক করো → প্রাইভেট চ্যাট।</li>
@@ -244,9 +247,9 @@
     <p id="pmBio" class="muted"></p>
     <p id="pmMeta" class="muted small"></p>
     <div class="modal-actions">
-      <button id="pmDmBtn" class="primary-btn">💬 প্রাইভেট চ্যাট</button>
-      <button id="pmFriendBtn" class="mini-btn">🤝 বন্ধুত্বের অনুরোধ</button>
-      <button id="pmReportBtn" class="mini-btn danger">🚩 রিপোর্ট</button>
+      <button id="pmDmBtn" class="primary-btn"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span> প্রাইভেট চ্যাট</button>
+      <button id="pmFriendBtn" class="mini-btn"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> বন্ধুত্বের অনুরোধ</button>
+      <button id="pmReportBtn" class="mini-btn danger"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></span> রিপোর্ট</button>
     </div>
   </div>
 
@@ -281,7 +284,7 @@
   <!-- Room password modal -->
   <div id="roomPwModal" class="modal" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3>🔒 লকড রুম</h3>
+    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span> লকড রুম</h3>
     <p class="muted">এই রুমে ঢুকতে পাসওয়ার্ড লাগবে।</p>
     <form id="roomPwForm" class="auth-form">
       <label>পাসওয়ার্ড<input type="password" id="roomPwInput" required></label>
@@ -293,13 +296,13 @@
   <!-- Room members modal -->
   <div id="membersModal" class="modal" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3>👥 রুমের সদস্য</h3>
+    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> রুমের সদস্য</h3>
     <ul id="membersList" class="user-list"></ul>
   </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=5"></script>
+<script type="module" src="app.js?v=6"></script>
 </body>
 </html>
