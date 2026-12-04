@@ -204,6 +204,10 @@ async function register(nickname, password) {
   const email = await internalEmailFor(nickname);
   const cred = await createUserWithEmailAndPassword(auth, email, password).catch(e => { throw tagStep(e, step); });
   const uid = cred.user.uid;
+  // Safety net: if the session was lost right after sign-up
+  // (e.g. an auth listener signed out), sign back in now so the
+  // Firestore writes below run as a signed-in user.
+  if (!auth.currentUser) await signInWithEmailAndPassword(auth, email, password);
   try {
     // 3. A legacy profile with this nickname (from the old email system)
     //    also blocks the name — now that we are signed in we can check.
@@ -288,6 +292,12 @@ onAuthStateChanged(auth, async (user) => {
     $("authView").hidden = false; $("appView").hidden = true; $("meBox").hidden = true;
     return;
   }
+  // Right after registration the profile-setup screen runs first.
+  // The profile doc is only created by register() AFTER this listener
+  // fires — so a missing profile here is EXPECTED, not an error.
+  // Never sign out while setup runs, or register() loses its session
+  // and every Firestore write is refused (permission-denied).
+  if (state.deferEnterApp) { fillProfileForm(); return; }
   state.profile = await loadProfile(user.uid);
   if (!state.profile) { // auth exists but no profile doc (shouldn't happen)
     $("authError").textContent = "প্রোফাইল পাওয়া যায়নি। আবার রেজিস্টার করো।";
@@ -296,8 +306,6 @@ onAuthStateChanged(auth, async (user) => {
   if (state.profile.banned) {
     toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।"); await signOut(auth); return;
   }
-  // Right after registration the profile-setup screen runs first.
-  if (state.deferEnterApp) { fillProfileForm(); return; }
   await enterApp();
 });
 
