@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// BR Live Chat — Firebase Storage rules
+//  - Only signed-in users can upload.
+//  - Avatars: only the owner can write their own avatar folder.
+//  - Chat images: any signed-in user can upload, max 5 MB, images only.
+//  - Anyone signed in can read (images are shown inside chats).
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() { return request.auth != null; }
+    function isImage() { return request.resource.contentType.matches('image/.*'); }
+    function under5MB() { return request.resource.size < 5 * 1024 * 1024; }
+
+    match /avatars/{userId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && request.auth.uid == userId
+        && isImage() && under5MB();
+    }
+
+    match /chat/{roomId}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn() && isImage() && under5MB();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💬</text></svg>">
+</head>
+<body>
+
+<!-- ================= TOP GLOSSY TOOLBAR (classic AVACS style) ================= -->
+<header id="topbar">
+  <div class="logo">BR <span>Live Chat</span></div>
+  <nav class="toolbar" id="toolbar">
+    <button class="tool-btn active" data-view="community" title="Community">👥<span>Community</span></button>
+    <button class="tool-btn" data-view="rooms" title="Rooms">🏠<span>Rooms</span></button>
+    <button class="tool-btn" data-view="messages" title="Messages">✉️<span>Messages</span><i class="badge" id="msgBadge" hidden>0</i></button>
+    <button class="tool-btn" data-view="search" title="Search">🔍<span>Search</span></button>
+    <button class="tool-btn" data-view="leaderboard" title="Leaderboard">🏆<span>Top</span></button>
+    <button class="tool-btn" data-view="admin" id="adminToolBtn" title="Admin" hidden>🛡️<span>Admin</span></button>
+    <button class="tool-btn" data-view="settings" title="Settings">⚙️<span>Settings</span></button>
+    <button class="tool-btn" data-view="help" title="Help">❓<span>Help</span></button>
+  </nav>
+  <div class="me" id="meBox" hidden>
+    <img id="meAvatar" src="" alt="avatar">
+    <span id="meName"></span>
+    <span id="meBrId" class="brid"></span>
+    <button id="logoutBtn" class="mini-btn">লগআউট</button>
+  </div>
+</header>
+
+<!-- ================= AUTH VIEW ================= -->
+<main id="authView" class="view">
+  <div class="auth-card">
+    <h1>💬 BR Live Chat</h1>
+    <p class="tagline">বাংলাদেশের নিজস্ব লাইভ চ্যাট — বন্ধু বানাও, আড্ডা দাও, লাইভ থাকো।</p>
+    <div class="tabs">
+      <button id="tabLogin" class="tab active">লগইন</button>
+      <button id="tabRegister" class="tab">নতুন অ্যাকাউন্ট</button>
+    </div>
+
+    <form id="loginForm" class="auth-form">
+      <label>ইমেইল<input type="email" id="loginEmail" required placeholder="you@example.com"></label>
+      <label>পাসওয়ার্ড<input type="password" id="loginPassword" required placeholder="••••••••"></label>
+      <button type="submit" class="primary-btn">লগইন করো</button>
+      <button type="button" class="link-btn" id="forgotBtn">পাসওয়ার্ড ভুলে গেছো?</button>
+    </form>
+
+    <form id="registerForm" class="auth-form" hidden>
+      <label>নিকনেম *<input type="text" id="regNickname" required maxlength="20" placeholder="যেমন: Riad"></label>
+      <label>ইমেইল *<input type="email" id="regEmail" required placeholder="you@example.com"></label>
+      <label>পাসওয়ার্ড *<input type="password" id="regPassword" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষর"></label>
+      <div class="row2">
+        <label>লিঙ্গ
+          <select id="regGender"><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
+        </label>
+        <label>দেশ
+          <select id="regCountry"><option>Bangladesh</option><option>India</option><option>Pakistan</option><option>USA</option><option>UK</option><option>Canada</option><option>Other</option></select>
+        </label>
+      </div>
+      <label>নিজের রঙ <input type="color" id="regColor" value="#d6336c"></label>
+      <label>বায়ো<input type="text" id="regBio" maxlength="120" placeholder="নিজের সম্পর্কে এক লাইন..."></label>
+      <p class="hint">রেজিস্টার করলে তোমার একটি ইউনিক BR-ID দেওয়া হবে (যেমন BR-1001)। প্রথম অ্যাকাউন্টটি অ্যাডমিন হবে।</p>
+      <button type="submit" class="primary-btn">অ্যাকাউন্ট খুলো</button>
+    </form>
+    <p id="authError" class="error" hidden></p>
+  </div>
+</main>
+
+<!-- ================= MAIN APP VIEW ================= -->
+<main id="appView" class="view" hidden>
+  <div class="layout">
+
+    <!-- LEFT: rooms + online users -->
+    <aside class="sidebar" id="sidebar">
+      <section class="side-block">
+        <div class="side-head">
+          <h2>🏠 রুমসমূহ</h2>
+          <button id="createRoomBtn" class="mini-btn">+ নতুন রুম</button>
+        </div>
+        <input id="roomSearch" type="search" placeholder="রুম খুঁজো...">
+        <ul id="roomList" class="room-list"></ul>
+      </section>
+      <section class="side-block">
+        <h2>🟢 অনলাইন (<span id="onlineCount">0</span>)</h2>
+        <ul id="onlineList" class="user-list"></ul>
+      </section>
+      <section class="side-block">
+        <h2>🤝 বন্ধুরা</h2>
+        <ul id="friendList" class="user-list"></ul>
+        <h3 class="sub-head">বন্ধুত্বের অনুরোধ</h3>
+        <ul id="friendReqList" class="user-list"></ul>
+      </section>
+    </aside>
+
+    <!-- CENTER: chat -->
+    <section class="chat-area">
+      <div class="chat-head">
+        <div>
+          <strong id="roomTitle">Lobby</strong>
+          <span id="roomMeta" class="muted"></span>
+        </div>
+        <div class="chat-head-actions">
+          <button id="roomMembersBtn" class="mini-btn">সদস্য</button>
+          <button id="announceBtn" class="mini-btn" hidden>📢 ঘোষণা</button>
+        </div>
+      </div>
+      <div id="announceBar" class="announce-bar" hidden></div>
+      <div id="chatLog" class="chat-log" aria-live="polite"></div>
+      <div id="typingBar" class="typing-bar" hidden></div>
+      <div class="composer">
+        <button id="emojiBtn" class="icon-btn" title="ইমোজি">😀</button>
+        <input id="msgInput" type="text" maxlength="1000" placeholder="মেসেজ লেখো..." autocomplete="off">
+        <label class="icon-btn file-btn" title="ছবি পাঠাও">📷<input type="file" id="imgInput" accept="image/*" hidden></label>
+        <button id="sendBtn" class="primary-btn">পাঠাও</button>
+      </div>
+      <div id="emojiPanel" class="emoji-panel" hidden></div>
+    </section>
+
+    <!-- RIGHT: panel views (messages / search / leaderboard / admin / settings / help) -->
+    <aside class="panel" id="panel">
+      <div id="panel-community" class="panel-view">
+        <h2>👥 Community</h2>
+        <p class="muted">অনলাইন ইউজারদের প্রোফাইলে ক্লিক করে প্রাইভেট চ্যাট, বন্ধুত্বের অনুরোধ বা রিপোর্ট করতে পারো।</p>
+        <ul id="allUsersList" class="user-list"></ul>
+      </div>
+      <div id="panel-rooms" class="panel-view" hidden>
+        <h2>🏠 সব রুম</h2>
+        <ul id="allRoomsList" class="room-list"></ul>
+      </div>
+      <div id="panel-messages" class="panel-view" hidden>
+        <h2>✉️ প্রাইভেট চ্যাট</h2>
+        <ul id="dmList" class="user-list"></ul>
+      </div>
+      <div id="panel-search" class="panel-view" hidden>
+        <h2>🔍 ইউজার খুঁজো</h2>
+        <input id="userSearch" type="search" placeholder="নিকনেম বা BR-ID লেখো...">
+        <ul id="searchResults" class="user-list"></ul>
+      </div>
+      <div id="panel-leaderboard" class="panel-view" hidden>
+        <h2>🏆 লিডারবোর্ড</h2>
+        <div class="tabs small">
+          <button class="tab lb-tab active" data-lb="week">সাপ্তাহিক</button>
+          <button class="tab lb-tab" data-lb="month">মাসিক</button>
+          <button class="tab lb-tab" data-lb="all">সবসময়</button>
+        </div>
+        <ol id="leaderboardList" class="lb-list"></ol>
+        <p class="muted small">নিয়ম: শুধু আসল মেসেজ গণনা হয়। স্প্যাম / একই মেসেজ বারবার পাঠালে গণনা বাতিল ও অ্যাকাউন্ট সাসপেন্ড হতে পারে।</p>
+      </div>
+      <div id="panel-admin" class="panel-view" hidden>
+        <h2>🛡️ অ্যাডমিন ড্যাশবোর্ড</h2>
+        <div class="stat-grid" id="adminStats"></div>
+        <h3>ইউজার ম্যানেজমেন্ট</h3>
+        <ul id="adminUserList" class="user-list"></ul>
+        <h3>রিপোর্টসমূহ</h3>
+        <ul id="reportList" class="user-list"></ul>
+        <h3>ঘোষণা দাও</h3>
+        <form id="adminAnnounceForm">
+          <input id="adminAnnounceText" maxlength="200" placeholder="সবাইকে জানানোর বার্তা..." required>
+          <button class="primary-btn" type="submit">পাঠাও</button>
+        </form>
+      </div>
+      <div id="panel-settings" class="panel-view" hidden>
+        <h2>⚙️ সেটিংস / প্রোফাইল</h2>
+        <form id="profileForm" class="auth-form">
+          <label>নিকনেম<input id="pfNickname" maxlength="20"></label>
+          <label>নিজের রঙ<input type="color" id="pfColor"></label>
+          <label>স্ট্যাটাস
+            <select id="pfStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
+          </label>
+          <label>বায়ো<input id="pfBio" maxlength="120"></label>
+          <label>প্রোফাইল ছবি <input type="file" id="pfAvatar" accept="image/*"></label>
+          <img id="pfAvatarPreview" class="avatar-lg" alt="">
+          <button class="primary-btn" type="submit">সংরক্ষণ করো</button>
+        </form>
+      </div>
+      <div id="panel-help" class="panel-view" hidden>
+        <h2>❓ সাহায্য</h2>
+        <ul class="help-list">
+          <li><b>রুমে যোগ দাও:</b> বাম পাশের রুমের নামে ক্লিক করো।</li>
+          <li><b>প্রাইভেট চ্যাট:</b> অনলাইন তালিকায় কারো নামে ক্লিক করো → প্রাইভেট চ্যাট।</li>
+          <li><b>বন্ধু বানাও:</b> প্রোফাইল থেকে "বন্ধুত্বের অনুরোধ" পাঠাও।</li>
+          <li><b>নিজের রুম:</b> "+ নতুন রুম" দিয়ে পাবলিক বা পাসওয়ার্ড-লকড রুম বানাও।</li>
+          <li><b>রিপোর্ট:</b> খারাপ আচরণ দেখলে প্রোফাইল থেকে রিপোর্ট করো।</li>
+          <li><b>নিয়ম:</b> গালাগালি, স্প্যাম ও হয়রানি নিষেধ — ধরা পড়লে ব্যান।</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<!-- ================= MODALS ================= -->
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+  <!-- Profile modal -->
+  <div id="profileModal" class="modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <img id="pmAvatar" class="avatar-lg" alt="">
+    <h3 id="pmName"></h3>
+    <p id="pmBrId" class="brid"></p>
+    <p id="pmBio" class="muted"></p>
+    <p id="pmMeta" class="muted small"></p>
+    <div class="modal-actions">
+      <button id="pmDmBtn" class="primary-btn">💬 প্রাইভেট চ্যাট</button>
+      <button id="pmFriendBtn" class="mini-btn">🤝 বন্ধুত্বের অনুরোধ</button>
+      <button id="pmReportBtn" class="mini-btn danger">🚩 রিপোর্ট</button>
+    </div>
+  </div>
+
+  <!-- Private chat modal -->
+  <div id="dmModal" class="modal wide" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="dmTitle">প্রাইভেট চ্যাট</h3>
+    <div id="dmLog" class="dm-log"></div>
+    <div id="dmTyping" class="typing-bar" hidden></div>
+    <div class="composer">
+      <input id="dmInput" type="text" maxlength="1000" placeholder="প্রাইভেট মেসেজ লেখো...">
+      <button id="dmSendBtn" class="primary-btn">পাঠাও</button>
+    </div>
+  </div>
+
+  <!-- Create room modal -->
+  <div id="roomModal" class="modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>নতুন রুম বানাও</h3>
+    <form id="createRoomForm" class="auth-form">
+      <label>রুমের নাম *<input id="newRoomName" required maxlength="30" placeholder="যেমন: গানের আড্ডা"></label>
+      <label>বিভাগ
+        <select id="newRoomCategory"><option>আড্ডা</option><option>বাংলাদেশ</option><option>বন্ধু খোঁজা</option><option>গান</option><option>খেলা</option><option>অন্যান্য</option></select>
+      </label>
+      <label>বিবরণ<input id="newRoomDesc" maxlength="120" placeholder="এই রুমটা কী নিয়ে?"></label>
+      <label class="check"><input type="checkbox" id="newRoomLocked"> পাসওয়ার্ড দিয়ে লক করো</label>
+      <label id="newRoomPwWrap" hidden>পাসওয়ার্ড<input type="password" id="newRoomPw" minlength="4" placeholder="৪ অক্ষর বা বেশি"></label>
+      <button class="primary-btn" type="submit">রুম বানাও</button>
+    </form>
+  </div>
+
+  <!-- Room password modal -->
+  <div id="roomPwModal" class="modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>🔒 লকড রুম</h3>
+    <p class="muted">এই রুমে ঢুকতে পাসওয়ার্ড লাগবে।</p>
+    <form id="roomPwForm" class="auth-form">
+      <label>পাসওয়ার্ড<input type="password" id="roomPwInput" required></label>
+      <button class="primary-btn" type="submit">ঢুকো</button>
+    </form>
+    <p id="roomPwError" class="error" hidden>ভুল পাসওয়ার্ড।</p>
+  </div>
+
+  <!-- Room members modal -->
+  <div id="membersModal" class="modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>👥 রুমের সদস্য</h3>
+    <ul id="membersList" class="user-list"></ul>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

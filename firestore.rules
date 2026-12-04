@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// BR Live Chat — Firestore security rules (production)
+// Principles:
+//  - Only signed-in users can read/write.
+//  - Users own their profile doc; only admins can change roles/bans.
+//  - Room messages are readable by any signed-in user, but only the
+//    sender (or an admin) can delete them.
+//  - Private chats are visible ONLY to the two participants.
+//  - Reports can be created by anyone signed in, resolved only by admins.
+//  - Announcements are written only by admins, readable by all signed-in users.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() { return request.auth != null; }
+    function isAdmin() {
+      return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
+
+    // ---- Users ----
+    match /users/{uid} {
+      allow read: if isSignedIn();
+      // A user creates/updates their own profile, but cannot grant
+      // themselves admin, ban themselves, or edit another's doc.
+      allow create: if isSelf(uid)
+        && request.resource.data.role == 'user'
+        && request.resource.data.banned == false;
+      allow update: if isSelf(uid)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'banned', 'uid', 'brId', 'createdAt'])
+        || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---- Rooms ----
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid;
+      // Only the room owner or an admin can edit/delete a room.
+      allow update, delete: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Room messages ----
+    match /messages/{msgId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.senderId == request.auth.uid
+        && request.resource.data.text.size() <= 1000;
+      allow update: if false; // messages are never edited
+      allow delete: if isSignedIn()
+        && (resource.data.senderId == request.auth.uid || isAdmin());
+    }
+
+    // ---- Private chats (only the two participants) ----
+    match /privateChats/{chatId} {
+      allow read, update: if isSignedIn()
+        && request.auth.uid in resource.data.members;
+      allow create: if isSignedIn()
+        && request.auth.uid in request.resource.data.members;
+      allow delete: if isAdmin();
+      match /messages/{msgId} {
+        allow read, create: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members
+          && request.resource.data.senderId == request.auth.uid;
+        allow update: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---- Friend requests ----
+    match /friendRequests/{reqId} {
+      allow read: if isSignedIn()
+        && (resource.data.fromId == request.auth.uid || resource.data.toId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.fromId == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isSignedIn() && resource.data.toId == request.auth.uid;
+      allow delete: if isSignedIn()
+        && (resource.data.fromId == request.auth.uid || resource.data.toId == request.auth.uid);
+    }
+
+    // ---- Friends ----
+    match /friends/{friendId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.members;
+      allow create: if isSignedIn() && request.auth.uid in request.resource.data.members;
+      allow delete: if isSignedIn() && request.auth.uid in resource.data.members;
+    }
+
+    // ---- Reports ----
+    match /reports/{reportId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open';
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ---- Announcements (admin writes, everyone reads) ----
+    match /announcements/{annId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ---- Typing indicators (ephemeral) ----
+    match /typing/{typingId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid;
+    }
+
+    // ---- Counters (BR-ID sequence; server-side only via transaction) ----
+    match /meta/{docId} {
+      allow read: if false;
+      allow write: if isSignedIn();
+    }
+
+    // Deny everything else by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

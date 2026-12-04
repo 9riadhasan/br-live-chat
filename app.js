@@ -1,0 +1,753 @@
+/* ============================================================
+   BR Live Chat — app.js
+   Firebase v10 (modular) via CDN. Real-time chat backed by
+   Firestore + Firebase Auth + Firebase Storage.
+   No fake users, no hardcoded messages: everything comes from
+   Firestore after real registration.
+   ============================================================ */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  signOut, onAuthStateChanged, sendPasswordResetEmail, updateProfile
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc,
+  deleteDoc, addDoc, query, where, orderBy, limit, onSnapshot,
+  serverTimestamp, runTransaction, increment, Timestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  getStorage, ref, uploadBytes, getDownloadURL
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+/* ---------- Firebase config ----------
+   Fill these from your Firebase console (Project settings > Your apps).
+   NEVER commit real keys: keep them in .env / Netlify env vars and
+   replace the placeholders below at deploy time. See README.md. */
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "br-live-chat-c6096.firebaseapp.com",
+  projectId: "br-live-chat-c6096",
+  storageBucket: "br-live-chat-c6096.appspot.com",
+  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+/* ---------- Built-in public rooms (seeded once, in Firestore) ---------- */
+const BUILTIN_ROOMS = [
+  { id: "lobby",       name: "Lobby",       nameBn: "লবি",          category: "আড্ডা",       desc: "সবাই এখানে জমায়েত হয়", locked: false, builtin: true },
+  { id: "adda",        name: "আড্ডা",       nameBn: "আড্ডা",        category: "আড্ডা",       desc: "বন্ধুদের আড্ডা",        locked: false, builtin: true },
+  { id: "bangladesh",  name: "Bangladesh",  nameBn: "বাংলাদেশ",     category: "বাংলাদেশ",    desc: "বাংলাদেশের চ্যাট",      locked: false, builtin: true },
+  { id: "find-friends",name: "Find Friends",nameBn: "বন্ধু খোঁজা",  category: "বন্ধু খোঁজা", desc: "নতুন বন্ধু খুঁজে নাও",  locked: false, builtin: true },
+  { id: "music",       name: "Music",      nameBn: "গান",          category: "গান",         desc: "গান আর সুরের আড্ডা",   locked: false, builtin: true },
+  { id: "sports",      name: "Sports",     nameBn: "খেলা",         category: "খেলা",        desc: "খেলাধুলার আলোচনা",     locked: false, builtin: true }
+];
+const EMOJIS = ["😀","😂","😍","😎","😢","😡","👍","👏","❤️","🔥","🎉","🙏","😴","🤔","😜","🥳","💔","🌹","⚽","🎵","🇧🇩","😊","😭","🤣","😇","🤗","👋","💪","✨","🎂"];
+const DEFAULT_AVATAR = "https://www.gravatar.com/avatar/?d=mp&s=200";
+
+/* ---------- State ---------- */
+const state = {
+  user: null,            // firebase auth user
+  profile: null,         // users/{uid} doc
+  usersById: {},         // uid -> profile (cache)
+  rooms: [],             // room docs
+  currentRoom: null,     // room doc
+  currentRoomId: "lobby",
+  lastRoomId: null,      // to print the classic "moved to room" line
+  unsubMessages: null,
+  unsubRoomUsers: null,
+  unsubDMs: null,
+  dmPeer: null,          // profile of DM partner
+  unsubDmLog: null,
+  typingTimeout: null,
+  pendingLockedRoom: null,
+  lbPeriod: "week"
+};
+
+/* ---------- Small helpers ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 3000);
+}
+function fmtTime(ts) {
+  if (!ts) return "";
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" });
+}
+function fmtDate(ts) {
+  if (!ts) return "";
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  return d.toLocaleDateString("bn-BD", { year: "numeric", month: "long", day: "numeric" });
+}
+function avatarOf(p) { return (p && p.avatarUrl) || DEFAULT_AVATAR; }
+function colorOf(p) { return (p && p.color) || "#333333"; }
+/* SHA-256 hash (for room passwords — never store plaintext). */
+async function sha256(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function showView(name) {
+  document.querySelectorAll(".panel-view").forEach(v => v.hidden = true);
+  const el = $("panel-" + name);
+  if (el) el.hidden = false;
+  document.querySelectorAll(".tool-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  if (window.innerWidth <= 620 && name === "rooms") $("sidebar").classList.toggle("open");
+  if (name === "admin") renderAdmin();
+  if (name === "leaderboard") renderLeaderboard();
+  if (name === "messages") renderDmList();
+}
+
+/* ---------- Modals ---------- */
+function openModal(id) {
+  $("modalBackdrop").hidden = false;
+  document.querySelectorAll(".modal").forEach(m => m.hidden = true);
+  $(id).hidden = false;
+}
+function closeModals() {
+  $("modalBackdrop").hidden = true;
+  document.querySelectorAll(".modal").forEach(m => m.hidden = true);
+}
+$("modalBackdrop").addEventListener("click", (e) => {
+  if (e.target === $("modalBackdrop") || e.target.closest("[data-close]")) closeModals();
+});
+
+/* ============================================================
+   AUTH + PROFILES
+   ============================================================ */
+async function assignBrId() {
+  // Sequential BR-IDs via a counter document: BR-1001, BR-1002, ...
+  const counterRef = doc(db, "meta", "counters");
+  return runTransaction(db, async (tx) => {
+    const snap = await tx.get(counterRef);
+    const next = (snap.exists() ? (snap.data().userCount || 1000) : 1000) + 1;
+    tx.set(counterRef, { userCount: next }, { merge: true });
+    return "BR-" + next;
+  });
+}
+
+async function register(nickname, email, password, extra) {
+  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  const uid = cred.user.uid;
+  const brId = await assignBrId();
+  // First ever account becomes admin.
+  const usersSnap = await getDocs(query(collection(db, "users"), limit(1)));
+  const isFirst = usersSnap.empty;
+  const profile = {
+    uid, brId, nickname, email,
+    gender: extra.gender || "male",
+    country: extra.country || "Bangladesh",
+    color: extra.color || "#d6336c",
+    bio: extra.bio || "",
+    avatarUrl: "",
+    status: "online",
+    role: isFirst ? "admin" : "user",
+    banned: false, suspendedUntil: null,
+    online: true, lastSeen: serverTimestamp(),
+    messageCount: 0, weekCount: 0, monthCount: 0,
+    createdAt: serverTimestamp()
+  };
+  await setDoc(doc(db, "users", uid), profile);
+  await updateProfile(cred.user, { displayName: nickname });
+  return profile;
+}
+
+async function loadProfile(uid) {
+  const snap = await getDoc(doc(db, "users", uid));
+  return snap.exists() ? snap.data() : null;
+}
+
+function setOnline(online) {
+  if (!state.user) return;
+  updateDoc(doc(db, "users", state.user.uid), {
+    online, lastSeen: serverTimestamp(),
+    status: online ? (state.profile?.status || "online") : "offline"
+  }).catch(() => {});
+}
+window.addEventListener("beforeunload", () => setOnline(false));
+document.addEventListener("visibilitychange", () => setOnline(!document.hidden));
+
+onAuthStateChanged(auth, async (user) => {
+  state.user = user;
+  if (!user) {
+    $("authView").hidden = false; $("appView").hidden = true; $("meBox").hidden = true;
+    return;
+  }
+  state.profile = await loadProfile(user.uid);
+  if (!state.profile) { // auth exists but no profile doc (shouldn't happen)
+    $("authError").textContent = "প্রোফাইল পাওয়া যায়নি। আবার রেজিস্টার করো।";
+    $("authError").hidden = false; await signOut(auth); return;
+  }
+  if (state.profile.banned) {
+    toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।"); await signOut(auth); return;
+  }
+  $("authView").hidden = true; $("appView").hidden = false; $("meBox").hidden = false;
+  $("meAvatar").src = avatarOf(state.profile);
+  $("meName").textContent = state.profile.nickname;
+  $("meName").style.color = colorOf(state.profile);
+  $("meBrId").textContent = state.profile.brId;
+  $("adminToolBtn").hidden = state.profile.role !== "admin";
+  $("announceBtn").hidden = state.profile.role !== "admin";
+  setOnline(true);
+  fillProfileForm();
+  await seedBuiltinRooms();
+  subscribeRooms();
+  subscribeUsers();
+  subscribeFriendRequests();
+  subscribeAnnouncements();
+  await joinRoom(state.currentRoomId, true);
+  showView("community");
+});
+
+/* ---------- Auth form wiring ---------- */
+$("tabLogin").addEventListener("click", () => {
+  $("tabLogin").classList.add("active"); $("tabRegister").classList.remove("active");
+  $("loginForm").hidden = false; $("registerForm").hidden = true;
+});
+$("tabRegister").addEventListener("click", () => {
+  $("tabRegister").classList.add("active"); $("tabLogin").classList.remove("active");
+  $("registerForm").hidden = false; $("loginForm").hidden = true;
+});
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPassword").value); }
+  catch (err) { $("authError").textContent = "লগইন হয়নি: " + friendlyAuthError(err); $("authError").hidden = false; }
+});
+$("registerForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await register($("regNickname").value.trim(), $("regEmail").value.trim(), $("regPassword").value, {
+      gender: $("regGender").value, country: $("regCountry").value,
+      color: $("regColor").value, bio: $("regBio").value.trim()
+    });
+    toast("স্বাগতম! তোমার অ্যাকাউন্ট তৈরি হয়েছে।");
+  } catch (err) { $("authError").textContent = "অ্যাকাউন্ট খোলা যায়নি: " + friendlyAuthError(err); $("authError").hidden = false; }
+});
+$("forgotBtn").addEventListener("click", async () => {
+  const email = $("loginEmail").value.trim();
+  if (!email) return toast("প্রথমে ইমেইল লেখো।");
+  try { await sendPasswordResetEmail(auth, email); toast("পাসওয়ার্ড রিসেট লিংক ইমেইলে পাঠানো হয়েছে।"); }
+  catch (err) { toast("হয়নি: " + friendlyAuthError(err)); }
+});
+$("logoutBtn").addEventListener("click", async () => { setOnline(false); await signOut(auth); });
+function friendlyAuthError(err) {
+  const map = {
+    "auth/email-already-in-use": "এই ইমেইলে আগেই অ্যাকাউন্ট আছে।",
+    "auth/invalid-email": "ইমেইল ঠিক নয়।",
+    "auth/weak-password": "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।",
+    "auth/user-not-found": "এই ইমেইলে কোনো অ্যাকাউন্ট নেই।",
+    "auth/wrong-password": "পাসওয়ার্ড ভুল।",
+    "auth/invalid-credential": "ইমেইল বা পাসওয়ার্ড ভুল।",
+    "auth/too-many-requests": "অনেকবার চেষ্টা করেছো — কিছুক্ষণ পরে আবার চেষ্টা করো।"
+  };
+  return map[err.code] || err.message;
+}
+
+/* ---------- Profile settings ---------- */
+function fillProfileForm() {
+  const p = state.profile; if (!p) return;
+  $("pfNickname").value = p.nickname; $("pfColor").value = p.color || "#d6336c";
+  $("pfStatus").value = p.status || "online"; $("pfBio").value = p.bio || "";
+  $("pfAvatarPreview").src = avatarOf(p);
+}
+$("profileForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const updates = {
+    nickname: $("pfNickname").value.trim() || state.profile.nickname,
+    color: $("pfColor").value, status: $("pfStatus").value, bio: $("pfBio").value.trim()
+  };
+  const file = $("pfAvatar").files[0];
+  if (file) {
+    const snap = await uploadBytes(ref(storage, `avatars/${state.user.uid}/${Date.now()}_${file.name}`), file);
+    updates.avatarUrl = await getDownloadURL(snap.ref);
+  }
+  await updateDoc(doc(db, "users", state.user.uid), updates);
+  state.profile = { ...state.profile, ...updates };
+  $("meAvatar").src = avatarOf(state.profile); $("meName").textContent = state.profile.nickname;
+  $("meName").style.color = colorOf(state.profile);
+  toast("প্রোফাইল সংরক্ষণ হয়েছে।");
+});
+
+/* ============================================================
+   ROOMS
+   ============================================================ */
+async function seedBuiltinRooms() {
+  for (const r of BUILTIN_ROOMS) {
+    const refDoc = doc(db, "rooms", r.id);
+    const snap = await getDoc(refDoc);
+    if (!snap.exists()) {
+      await setDoc(refDoc, { ...r, ownerId: "system", createdAt: serverTimestamp(), memberCount: 0 });
+    }
+  }
+}
+
+function subscribeRooms() {
+  onSnapshot(query(collection(db, "rooms"), orderBy("createdAt")), (snap) => {
+    state.rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderRoomLists();
+  });
+}
+
+function renderRoomLists() {
+  const filter = ($("roomSearch").value || "").toLowerCase();
+  const list = state.rooms.filter(r => !filter || r.name.toLowerCase().includes(filter) || (r.nameBn || "").includes(filter));
+  $("roomList").innerHTML = list.map(r => `
+    <li data-room="${r.id}" class="${r.id === state.currentRoomId ? "active" : ""}">
+      ${r.locked ? "🔒" : "🏠"} ${esc(r.nameBn || r.name)}
+      <span class="count">${r.memberCount || 0}</span>
+    </li>`).join("");
+  $("allRoomsList").innerHTML = state.rooms.map(r => `
+    <li data-room="${r.id}">${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
+      <span class="uinfo">${esc(r.category || "")} — ${esc(r.desc || "")}</span></li>`).join("");
+  document.querySelectorAll("[data-room]").forEach(el => {
+    el.addEventListener("click", () => tryJoinRoom(el.dataset.room));
+  });
+}
+
+$("roomSearch").addEventListener("input", renderRoomLists);
+
+async function tryJoinRoom(roomId) {
+  const room = state.rooms.find(r => r.id === roomId);
+  if (!room) return;
+  if (room.locked && room.ownerId !== state.user.uid) {
+    state.pendingLockedRoom = room;
+    $("roomPwError").hidden = true; $("roomPwInput").value = "";
+    openModal("roomPwModal");
+    return;
+  }
+  await joinRoom(roomId);
+}
+$("roomPwForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const room = state.pendingLockedRoom; if (!room) return;
+  const hash = await sha256($("roomPwInput").value);
+  if (hash === room.passwordHash) { closeModals(); await joinRoom(room.id); }
+  else $("roomPwError").hidden = false;
+});
+
+async function joinRoom(roomId, initial = false) {
+  const room = state.rooms.find(r => r.id === roomId);
+  if (!room) return;
+  const prevId = state.lastRoomId;
+  state.currentRoomId = roomId;
+  state.currentRoom = room;
+  $("roomTitle").textContent = room.nameBn || room.name;
+  $("roomMeta").textContent = `${room.category || ""} • ${room.desc || ""}`;
+  $("roomMembersBtn").onclick = () => { renderMembers(); openModal("membersModal"); };
+  renderRoomLists();
+
+  // Classic AVACS system line when moving rooms (not on first join).
+  if (!initial && prevId && prevId !== roomId) {
+    await addDoc(collection(db, "messages"), {
+      roomId, type: "system", senderId: state.user.uid,
+      text: `${state.profile.nickname} [moved to room '${room.nameBn || room.name}']`,
+      createdAt: serverTimestamp()
+    });
+  }
+  state.lastRoomId = roomId;
+
+  if (state.unsubMessages) state.unsubMessages();
+  const q = query(collection(db, "messages"), where("roomId", "==", roomId), orderBy("createdAt"), limit(200));
+  state.unsubMessages = onSnapshot(q, (snap) => {
+    renderChatLog(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+  subscribeTyping(roomId);
+}
+
+function renderChatLog(messages) {
+  const log = $("chatLog");
+  let lastDate = "";
+  log.innerHTML = messages.map(m => {
+    const date = fmtDate(m.createdAt);
+    const sep = date && date !== lastDate ? `<div class="date-sep">${date}</div>` : "";
+    lastDate = date || lastDate;
+    if (m.type === "system") {
+      const sender = state.usersById[m.senderId];
+      return sep + `<div class="line sys"><b style="color:${colorOf(sender)}">${esc(m.text)}</b></div>`;
+    }
+    const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
+    const body = m.imageUrl
+      ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
+      : esc(m.text);
+    return sep + `<div class="line"><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span>: ${body}<span class="time">${fmtTime(m.createdAt)}</span></div>`;
+  }).join("");
+  log.querySelectorAll(".sender").forEach(el => el.addEventListener("click", () => openProfile(el.dataset.uid)));
+  log.scrollTop = log.scrollHeight;
+}
+
+/* ---------- Sending messages ---------- */
+async function sendMessage() {
+  const text = $("msgInput").value.trim();
+  if (!text || !state.currentRoom) return;
+  if (state.profile.suspendedUntil && state.profile.suspendedUntil.toDate() > new Date()) {
+    return toast("তোমার অ্যাকাউন্ট সাময়িক সাসপেন্ড করা হয়েছে।");
+  }
+  // Simple anti-spam: block identical message sent twice in a row quickly.
+  if (sendMessage._last === text && Date.now() - sendMessage._lastAt < 5000) return toast("একই মেসেজ বারবার পাঠিও না।");
+  sendMessage._last = text; sendMessage._lastAt = Date.now();
+  $("msgInput").value = "";
+  await addDoc(collection(db, "messages"), {
+    roomId: state.currentRoomId, type: "text", senderId: state.user.uid,
+    text, createdAt: serverTimestamp()
+  });
+  await updateDoc(doc(db, "users", state.user.uid), {
+    messageCount: increment(1), weekCount: increment(1), monthCount: increment(1)
+  });
+  stopTyping();
+}
+$("sendBtn").addEventListener("click", sendMessage);
+$("msgInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendMessage(); });
+
+/* Typing indicator — re-subscribed per room inside joinRoom. */
+let unsubTyping = null;
+function subscribeTyping(roomId) {
+  if (unsubTyping) unsubTyping();
+  unsubTyping = onSnapshot(query(collection(db, "typing"), where("roomId", "==", roomId)), (snap) => {
+    const others = snap.docs.map(d => d.data()).filter(t => t.uid !== state.user?.uid);
+    $("typingBar").hidden = others.length === 0;
+    $("typingBar").textContent = others.length ? others.map(t => t.nickname).join(", ") + " লিখছে..." : "";
+  });
+}
+$("msgInput").addEventListener("input", () => {
+  if (!state.currentRoom) return;
+  setDoc(doc(db, "typing", `${state.currentRoomId}_${state.user.uid}`), {
+    roomId: state.currentRoomId, uid: state.user.uid,
+    nickname: state.profile.nickname, updatedAt: serverTimestamp()
+  }).catch(() => {});
+  clearTimeout(state.typingTimeout);
+  state.typingTimeout = setTimeout(stopTyping, 3000);
+});
+async function stopTyping() {
+  if (!state.user || !state.currentRoomId) return;
+  deleteDoc(doc(db, "typing", `${state.currentRoomId}_${state.user.uid}`)).catch(() => {});
+}
+/* Image upload */
+$("imgInput").addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file || !state.currentRoom) return;
+  toast("ছবি আপলোড হচ্ছে...");
+  const snap = await uploadBytes(ref(storage, `chat/${state.currentRoomId}/${Date.now()}_${file.name}`), file);
+  const url = await getDownloadURL(snap.ref);
+  await addDoc(collection(db, "messages"), {
+    roomId: state.currentRoomId, type: "image", senderId: state.user.uid,
+    text: "", imageUrl: url, createdAt: serverTimestamp()
+  });
+  e.target.value = "";
+});
+
+/* Emoji panel */
+$("emojiPanel").innerHTML = EMOJIS.map(e => `<span>${e}</span>`).join("");
+$("emojiBtn").addEventListener("click", () => { $("emojiPanel").hidden = !$("emojiPanel").hidden; });
+$("emojiPanel").addEventListener("click", (e) => {
+  if (e.target.tagName === "SPAN") { $("msgInput").value += e.target.textContent; $("msgInput").focus(); }
+});
+
+/* ---------- Create room ---------- */
+$("createRoomBtn").addEventListener("click", () => openModal("roomModal"));
+$("newRoomLocked").addEventListener("change", (e) => { $("newRoomPwWrap").hidden = !e.target.checked; });
+$("createRoomForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("newRoomName").value.trim();
+  const locked = $("newRoomLocked").checked;
+  const room = {
+    name, nameBn: name,
+    category: $("newRoomCategory").value, desc: $("newRoomDesc").value.trim(),
+    locked, builtin: false, ownerId: state.user.uid,
+    passwordHash: locked ? await sha256($("newRoomPw").value) : null,
+    createdAt: serverTimestamp(), memberCount: 0
+  };
+  const refDoc = await addDoc(collection(db, "rooms"), room);
+  closeModals(); toast("রুম তৈরি হয়েছে!");
+  await joinRoom(refDoc.id);
+});
+
+/* ---------- Room members ---------- */
+function renderMembers() {
+  const online = Object.values(state.usersById).filter(u => u.online);
+  $("membersList").innerHTML = online.map(u => `
+    <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
+  $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
+}
+$("roomMembersBtn").addEventListener("click", () => { renderMembers(); openModal("membersModal"); });
+
+/* ============================================================
+   USERS, PROFILES, FRIENDS
+   ============================================================ */
+function subscribeUsers() {
+  onSnapshot(query(collection(db, "users"), orderBy("nickname")), (snap) => {
+    state.usersById = {};
+    snap.docs.forEach(d => { state.usersById[d.id] = { uid: d.id, ...d.data() }; });
+    renderUserLists();
+    // Re-render chat log with fresh names/colours.
+    if (state.unsubMessages) { /* log re-renders on next snapshot; force by re-query is unnecessary */ }
+  });
+}
+
+function userRow(u) {
+  return `<li data-uid="${u.uid}">
+    <span class="dot ${u.online ? "" : "off"}"></span>
+    <img src="${avatarOf(u)}" alt="">
+    <span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")} • ${esc(u.status || "")}</span></span>
+  </li>`;
+}
+
+function renderUserLists() {
+  const all = Object.values(state.usersById);
+  const online = all.filter(u => u.online && u.uid !== state.user?.uid);
+  $("onlineCount").textContent = online.length;
+  $("onlineList").innerHTML = online.map(userRow).join("") || "<li>কেউ অনলাইন নেই।</li>";
+  $("allUsersList").innerHTML = all.filter(u => u.uid !== state.user?.uid).map(userRow).join("");
+  bindUserRows($("onlineList")); bindUserRows($("allUsersList"));
+  renderFriendList();
+}
+function bindUserRows(root) {
+  root.querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openProfile(el.dataset.uid)));
+}
+
+function openProfile(uid) {
+  const u = state.usersById[uid]; if (!u) return;
+  $("pmAvatar").src = avatarOf(u);
+  $("pmName").textContent = u.nickname; $("pmName").style.color = colorOf(u);
+  $("pmBrId").textContent = u.brId + (u.role === "admin" ? " • অ্যাডমিন" : "");
+  $("pmBio").textContent = u.bio || "";
+  $("pmMeta").textContent = `${u.gender === "female" ? "মেয়ে" : u.gender === "male" ? "ছেলে" : "অন্যান্য"} • ${u.country || ""} • যোগ দিয়েছে ${fmtDate(u.createdAt)} • মেসেজ: ${u.messageCount || 0}`;
+  $("pmDmBtn").onclick = () => { closeModals(); openDm(u); };
+  $("pmFriendBtn").onclick = () => sendFriendRequest(u);
+  $("pmReportBtn").onclick = () => reportUser(u);
+  openModal("profileModal");
+}
+
+async function sendFriendRequest(u) {
+  if (u.uid === state.user.uid) return toast("নিজেকে অনুরোধ পাঠানো যায় না।");
+  const existing = await getDocs(query(collection(db, "friendRequests"),
+    where("fromId", "==", state.user.uid), where("toId", "==", u.uid)));
+  if (!existing.empty) return toast("অনুরোধ আগেই পাঠানো হয়েছে।");
+  await addDoc(collection(db, "friendRequests"), {
+    fromId: state.user.uid, toId: u.uid, status: "pending", createdAt: serverTimestamp()
+  });
+  toast("বন্ধুত্বের অনুরোধ পাঠানো হয়েছে।");
+}
+
+function subscribeFriendRequests() {
+  onSnapshot(query(collection(db, "friendRequests"), where("toId", "==", state.user.uid), where("status", "==", "pending")), (snap) => {
+    $("friendReqList").innerHTML = snap.docs.map(d => {
+      const req = { id: d.id, ...d.data() };
+      const from = state.usersById[req.fromId] || { nickname: "?", brId: "" };
+      return `<li><img src="${avatarOf(from)}"><span class="uname">${esc(from.nickname)}</span>
+        <button class="mini-btn" data-accept="${req.id}">গ্রহণ</button>
+        <button class="mini-btn" data-decline="${req.id}">বাতিল</button></li>`;
+    }).join("") || "<li>কোনো অনুরোধ নেই।</li>";
+    $("friendReqList").querySelectorAll("[data-accept]").forEach(b => b.addEventListener("click", () => respondFriendRequest(b.dataset.accept, true)));
+    $("friendReqList").querySelectorAll("[data-decline]").forEach(b => b.addEventListener("click", () => respondFriendRequest(b.dataset.decline, false)));
+  });
+  onSnapshot(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)), () => renderFriendList());
+}
+async function respondFriendRequest(reqId, accept) {
+  const reqSnap = await getDoc(doc(db, "friendRequests", reqId));
+  if (!reqSnap.exists()) return;
+  const req = reqSnap.data();
+  await updateDoc(doc(db, "friendRequests", reqId), { status: accept ? "accepted" : "declined" });
+  if (accept) {
+    await addDoc(collection(db, "friends"), { members: [req.fromId, req.toId], createdAt: serverTimestamp() });
+    toast("নতুন বন্ধু হয়েছে! 🎉");
+  }
+}
+async function renderFriendList() {
+  if (!state.user) return;
+  const snap = await getDocs(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)));
+  const friendIds = snap.docs.flatMap(d => d.data().members).filter(id => id !== state.user.uid);
+  $("friendList").innerHTML = friendIds.map(id => state.usersById[id]).filter(Boolean).map(userRow).join("") || "<li>এখনো বন্ধু নেই।</li>";
+  bindUserRows($("friendList"));
+}
+
+async function reportUser(u) {
+  const reason = prompt("কেন রিপোর্ট করছো? (যেমন: গালাগালি / স্প্যাম / হয়রানি)");
+  if (!reason) return;
+  await addDoc(collection(db, "reports"), {
+    reporterId: state.user.uid, targetId: u.uid, reason,
+    status: "open", createdAt: serverTimestamp()
+  });
+  closeModals(); toast("রিপোর্ট পাঠানো হয়েছে। অ্যাডমিন দেখবে।");
+}
+
+/* ---------- Search ---------- */
+$("userSearch").addEventListener("input", async (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  if (q.length < 2) { $("searchResults").innerHTML = ""; return; }
+  const all = Object.values(state.usersById);
+  const hits = all.filter(u =>
+    u.nickname.toLowerCase().includes(q) || (u.brId || "").toLowerCase() === q);
+  $("searchResults").innerHTML = hits.map(userRow).join("") || "<li>কাউকে পাওয়া যায়নি।</li>";
+  bindUserRows($("searchResults"));
+});
+
+/* ============================================================
+   PRIVATE 1:1 CHAT
+   ============================================================ */
+function dmChatId(a, b) { return [a, b].sort().join("__"); }
+
+async function openDm(peer) {
+  state.dmPeer = peer;
+  $("dmTitle").textContent = `💬 ${peer.nickname} (${peer.brId})`;
+  openModal("dmModal");
+  const chatId = dmChatId(state.user.uid, peer.uid);
+  await setDoc(doc(db, "privateChats", chatId), {
+    members: [state.user.uid, peer.uid], updatedAt: serverTimestamp()
+  }, { merge: true });
+  if (state.unsubDmLog) state.unsubDmLog();
+  const q = query(collection(db, "privateChats", chatId, "messages"), orderBy("createdAt"), limit(200));
+  state.unsubDmLog = onSnapshot(q, (snap) => {
+    $("dmLog").innerHTML = snap.docs.map(d => {
+      const m = d.data();
+      const mine = m.senderId === state.user.uid;
+      return `<div class="bubble ${mine ? "mine" : ""}">${esc(m.text)}<span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
+    }).join("");
+    $("dmLog").scrollTop = $("dmLog").scrollHeight;
+    // Mark peer messages as read.
+    snap.docs.forEach(d => {
+      const m = d.data();
+      if (m.senderId !== state.user.uid && !m.read) {
+        updateDoc(doc(db, "privateChats", chatId, "messages", d.id), { read: true }).catch(() => {});
+      }
+    });
+  });
+}
+async function sendDm() {
+  const text = $("dmInput").value.trim();
+  if (!text || !state.dmPeer) return;
+  const chatId = dmChatId(state.user.uid, state.dmPeer.uid);
+  $("dmInput").value = "";
+  await addDoc(collection(db, "privateChats", chatId, "messages"), {
+    senderId: state.user.uid, text, read: false, createdAt: serverTimestamp()
+  });
+  await updateDoc(doc(db, "privateChats", chatId), { updatedAt: serverTimestamp(), lastMessage: text });
+}
+$("dmSendBtn").addEventListener("click", sendDm);
+$("dmInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendDm(); });
+
+async function renderDmList() {
+  const snap = await getDocs(query(collection(db, "privateChats"),
+    where("members", "array-contains", state.user.uid), orderBy("updatedAt", "desc"), limit(20)));
+  $("dmList").innerHTML = snap.docs.map(d => {
+    const c = d.data();
+    const peerId = c.members.find(id => id !== state.user.uid);
+    const peer = state.usersById[peerId];
+    if (!peer) return "";
+    return `<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${esc(peer.nickname)}</span>
+      <span class="uinfo">${esc(c.lastMessage || "")}</span></span></li>`;
+  }).join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
+  bindUserRows($("dmList"));
+  $("dmList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openDm(state.usersById[el.dataset.uid])));
+}
+
+/* ============================================================
+   LEADERBOARD
+   ============================================================ */
+document.querySelectorAll(".lb-tab").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll(".lb-tab").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active"); state.lbPeriod = btn.dataset.lb; renderLeaderboard();
+}));
+async function renderLeaderboard() {
+  const field = state.lbPeriod === "week" ? "weekCount" : state.lbPeriod === "month" ? "monthCount" : "messageCount";
+  const snap = await getDocs(query(collection(db, "users"), orderBy(field, "desc"), limit(20)));
+  $("leaderboardList").innerHTML = snap.docs.map((d, i) => {
+    const u = d.data();
+    const medal = ["🥇", "🥈", "🥉"][i] || `${i + 1}.`;
+    return `<li>${medal} <span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
+      <span class="uinfo">${esc(u.brId)}</span><span class="pts">${u[field] || 0} মেসেজ</span></li>`;
+  }).join("") || "<li>এখনো কেউ মেসেজ পাঠায়নি।</li>";
+}
+
+/* ============================================================
+   ANNOUNCEMENTS
+   ============================================================ */
+function subscribeAnnouncements() {
+  onSnapshot(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(1)), (snap) => {
+    if (snap.empty) { $("announceBar").hidden = true; return; }
+    const a = snap.docs[0].data();
+    $("announceBar").textContent = "📢 " + a.text;
+    $("announceBar").hidden = false;
+  });
+}
+$("announceBtn").addEventListener("click", () => { showView("admin"); $("adminAnnounceText").focus(); });
+$("adminAnnounceForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await addDoc(collection(db, "announcements"), {
+    text: $("adminAnnounceText").value.trim(), authorId: state.user.uid, createdAt: serverTimestamp()
+  });
+  $("adminAnnounceText").value = ""; toast("ঘোষণা পাঠানো হয়েছে।");
+});
+
+/* ============================================================
+   ADMIN DASHBOARD
+   ============================================================ */
+async function renderAdmin() {
+  if (!state.profile || state.profile.role !== "admin") return;
+  const [usersSnap, roomsSnap, msgsSnap, reportsSnap] = await Promise.all([
+    getDocs(collection(db, "users")),
+    getDocs(collection(db, "rooms")),
+    getDocs(query(collection(db, "messages"), orderBy("createdAt", "desc"), limit(1))),
+    getDocs(query(collection(db, "reports"), where("status", "==", "open")))
+  ]);
+  $("adminStats").innerHTML = `
+    <div class="stat"><b>${usersSnap.size}</b>মোট ইউজার</div>
+    <div class="stat"><b>${Object.values(state.usersById).filter(u => u.online).length}</b>অনলাইন</div>
+    <div class="stat"><b>${roomsSnap.size}</b>রুম</div>
+    <div class="stat"><b>${reportsSnap.size}</b>খোলা রিপোর্ট</div>`;
+  $("adminUserList").innerHTML = usersSnap.docs.map(d => {
+    const u = { uid: d.id, ...d.data() };
+    return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+      <span class="uinfo">${esc(u.brId)} • ${u.role} ${u.banned ? "• 🚫 ব্যানড" : ""}</span></span>
+      <span style="margin-left:auto; display:flex; gap:4px">
+        <button class="mini-btn" data-ban="${u.uid}">${u.banned ? "আনব্যান" : "ব্যান"}</button>
+        <button class="mini-btn" data-suspend="${u.uid}">সাসপেন্ড ১ দিন</button>
+        <button class="mini-btn" data-promote="${u.uid}">${u.role === "admin" ? "ডিমোট" : "অ্যাডমিন করো"}</button>
+      </span></li>`;
+  }).join("");
+  $("adminUserList").querySelectorAll("[data-ban]").forEach(b => b.addEventListener("click", async () => {
+    const u = state.usersById[b.dataset.ban];
+    await updateDoc(doc(db, "users", b.dataset.ban), { banned: !u.banned });
+    toast(u.banned ? "আনব্যান করা হয়েছে।" : "ব্যান করা হয়েছে।"); renderAdmin();
+  }));
+  $("adminUserList").querySelectorAll("[data-suspend]").forEach(b => b.addEventListener("click", async () => {
+    const until = Timestamp.fromDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+    await updateDoc(doc(db, "users", b.dataset.suspend), { suspendedUntil: until });
+    toast("১ দিনের জন্য সাসপেন্ড করা হয়েছে।"); renderAdmin();
+  }));
+  $("adminUserList").querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
+    const u = state.usersById[b.dataset.promote];
+    await updateDoc(doc(db, "users", b.dataset.promote), { role: u.role === "admin" ? "user" : "admin" });
+    toast("রোল বদলানো হয়েছে।"); renderAdmin();
+  }));
+  $("reportList").innerHTML = reportsSnap.docs.map(d => {
+    const r = { id: d.id, ...d.data() };
+    const target = state.usersById[r.targetId];
+    const reporter = state.usersById[r.reporterId];
+    return `<li><span>🚩 <b>${esc(target?.nickname || "?")}</b> — ${esc(r.reason)}
+      <span class="uinfo">রিপোর্ট করেছে: ${esc(reporter?.nickname || "?")}</span></span>
+      <button class="mini-btn" data-resolve="${r.id}" style="margin-left:auto">সমাধান</button></li>`;
+  }).join("") || "<li>কোনো খোলা রিপোর্ট নেই।</li>";
+  $("reportList").querySelectorAll("[data-resolve]").forEach(b => b.addEventListener("click", async () => {
+    await updateDoc(doc(db, "reports", b.dataset.resolve), { status: "resolved" });
+    toast("রিপোর্ট সমাধান হয়েছে।"); renderAdmin();
+  }));
+}
+
+/* ============================================================
+   TOOLBAR
+   ============================================================ */
+document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
+  if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("শুধু অ্যাডমিনের জন্য।");
+  showView(btn.dataset.view);
+}));
+
+/* ---------- First-run hint ---------- */
+if (firebaseConfig.apiKey === "YOUR_API_KEY") {
+  console.warn("BR Live Chat: Firebase config এখনো বসানো হয়নি — README.md দেখে apiKey বসাও।");
+}
