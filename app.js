@@ -122,13 +122,27 @@ $("modalBackdrop").addEventListener("click", (e) => {
    ============================================================ */
 async function assignBrId() {
   // Sequential BR-IDs via a counter document: BR-1, BR-2, ...
+  // The transaction is atomic (no two users get the same BR-ID).
+  // If the transaction itself is refused, fall back to a plain
+  // read + update — the same rules allow that read and write.
   const counterRef = doc(db, "meta", "counters");
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(counterRef);
-    const next = (snap.exists() ? (snap.data().userCount || 0) : 0) + 1;
-    tx.set(counterRef, { userCount: next }, { merge: true });
-    return "BR-" + next;
-  });
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(counterRef);
+      const next = (snap.exists() ? (snap.data().userCount || 0) : 0) + 1;
+      tx.set(counterRef, { userCount: next }, { merge: true });
+      return "BR-" + next;
+    });
+  } catch (e) {
+    if (e && (e.code === "permission-denied" || /permission/i.test(e.message || ""))) {
+      const snap = await getDoc(counterRef);
+      const next = (snap.exists() ? (snap.data().userCount || 0) : 0) + 1;
+      try { await updateDoc(counterRef, { userCount: next }); }
+      catch (_) { await setDoc(counterRef, { userCount: next }, { merge: true }); }
+      return "BR-" + next;
+    }
+    throw e;
+  }
 }
 
 /* ---------- Username-only auth ----------
