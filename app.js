@@ -8,7 +8,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, sendPasswordResetEmail, updateProfile
+  signOut, onAuthStateChanged, updateProfile
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc,
@@ -131,30 +131,91 @@ async function assignBrId() {
   });
 }
 
-async function register(nickname, email, password, extra) {
+/* ---------- Username-only auth ----------
+   No email is asked from the user. Firebase Auth still needs an
+   email internally, so each username gets a deterministic internal
+   address (br_<hash>@brlive.chat) that nobody ever sees or types.
+   Uniqueness: the username is claimed in the public `usernames`
+   collection (doc id = lowercase name). One name = one account. */
+async function shaHex(str) {
+  if (crypto?.subtle) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+}
+async function internalEmailFor(nickname) {
+  const hex = await shaHex(nickname.trim().toLowerCase());
+  return `br_${hex.slice(0, 20)}@brlive.chat`;
+}
+function validNickname(nickname) {
+  const n = (nickname || "").trim();
+  return n.length >= 3 && n.length <= 20 && !/[@\/]/.test(n);
+}
+
+async function register(nickname, password) {
+  nickname = (nickname || "").trim();
+  if (!validNickname(nickname)) throw { code: "bad-name" };
+  if (!password || password.length < 6) throw { code: "auth/weak-password" };
+  const key = nickname.toLowerCase();
+  // 1. Name must be free (public claim doc — readable before sign-in).
+  const claimSnap = await getDoc(doc(db, "usernames", key));
+  if (claimSnap.exists()) throw { code: "name-taken" };
+  // 2. Create the Firebase Auth user with the hidden internal email.
+  const email = await internalEmailFor(nickname);
   const cred = await createUserWithEmailAndPassword(auth, email, password);
   const uid = cred.user.uid;
-  const brId = await assignBrId();
-  // First ever account becomes admin.
-  const usersSnap = await getDocs(query(collection(db, "users"), limit(1)));
-  const isFirst = usersSnap.empty;
-  const profile = {
-    uid, brId, nickname, email,
-    gender: extra.gender || "male",
-    country: extra.country || "Bangladesh",
-    color: extra.color || "#d6336c",
-    bio: extra.bio || "",
-    avatarUrl: "",
-    status: "online",
-    role: isFirst ? "admin" : "user",
-    banned: false, suspendedUntil: null,
-    online: true, lastSeen: serverTimestamp(),
-    messageCount: 0, weekCount: 0, monthCount: 0,
-    createdAt: serverTimestamp()
-  };
-  await setDoc(doc(db, "users", uid), profile);
-  await updateProfile(cred.user, { displayName: nickname });
-  return profile;
+  try {
+    // 3. A legacy profile with this nickname (from the old email system)
+    //    also blocks the name — now that we are signed in we can check.
+    const legacy = await getDocs(query(collection(db, "users"), where("nickname", "==", nickname), limit(1)));
+    if (!legacy.empty) throw { code: "name-taken" };
+    const brId = await assignBrId();
+    const profile = {
+      uid, brId, nickname, email,
+      gender: "male", country: "Bangladesh", color: "#d6336c", bio: "",
+      avatarUrl: "", status: "online", role: "user",
+      banned: false, suspendedUntil: null,
+      online: true, lastSeen: serverTimestamp(),
+      messageCount: 0, weekCount: 0, monthCount: 0,
+      createdAt: serverTimestamp()
+    };
+    await setDoc(doc(db, "users", uid), profile);
+    // 4. Claim the name (rules reject the write if the name was just taken).
+    await setDoc(doc(db, "usernames", key), { uid, nickname, email, createdAt: serverTimestamp() });
+    await updateProfile(cred.user, { displayName: nickname });
+    // 5. First ever account becomes admin (one-time claim in meta/adminClaim).
+    await claimAdminIfFirst(uid);
+    return profile;
+  } catch (err) {
+    // Roll back the half-created account so the name stays free.
+    try { await cred.user.delete(); } catch (_) {}
+    throw err;
+  }
+}
+
+// First account becomes admin: whoever claims meta/adminClaim first wins.
+// Later users find the claim taken and stay regular users.
+async function claimAdminIfFirst(uid) {
+  const ref = doc(db, "meta", "adminClaim");
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) tx.set(ref, { uid, claimedAt: serverTimestamp() });
+    });
+    const snap = await getDoc(ref);
+    if (snap.exists() && snap.data().uid === uid) {
+      await updateDoc(doc(db, "users", uid), { role: "admin" });
+      if (state.profile) state.profile.role = "admin";
+    }
+  } catch (_) { /* not first — ignore */ }
 }
 
 async function loadProfile(uid) {
@@ -215,34 +276,33 @@ $("tabRegister").addEventListener("click", () => {
 });
 $("loginForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPassword").value); }
+  const nickname = $("loginUsername").value.trim();
+  try {
+    if (!validNickname(nickname)) throw { code: "name-not-found" };
+    const claim = await getDoc(doc(db, "usernames", nickname.toLowerCase()));
+    if (!claim.exists()) throw { code: "name-not-found" };
+    await signInWithEmailAndPassword(auth, claim.data().email, $("loginPassword").value);
+  }
   catch (err) { $("authError").textContent = "লগইন হয়নি: " + friendlyAuthError(err); $("authError").hidden = false; }
 });
 $("registerForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
-    await register($("regNickname").value.trim(), $("regEmail").value.trim(), $("regPassword").value, {
-      gender: $("regGender").value, country: $("regCountry").value,
-      color: $("regColor").value, bio: $("regBio").value.trim()
-    });
+    await register($("regNickname").value.trim(), $("regPassword").value);
     toast("স্বাগতম! তোমার অ্যাকাউন্ট তৈরি হয়েছে।");
   } catch (err) { $("authError").textContent = "অ্যাকাউন্ট খোলা যায়নি: " + friendlyAuthError(err); $("authError").hidden = false; }
-});
-$("forgotBtn").addEventListener("click", async () => {
-  const email = $("loginEmail").value.trim();
-  if (!email) return toast("প্রথমে ইমেইল লেখো।");
-  try { await sendPasswordResetEmail(auth, email); toast("পাসওয়ার্ড রিসেট লিংক ইমেইলে পাঠানো হয়েছে।"); }
-  catch (err) { toast("হয়নি: " + friendlyAuthError(err)); }
 });
 $("logoutBtn").addEventListener("click", async () => { setOnline(false); await signOut(auth); });
 function friendlyAuthError(err) {
   const map = {
-    "auth/email-already-in-use": "এই ইমেইলে আগেই অ্যাকাউন্ট আছে।",
-    "auth/invalid-email": "ইমেইল ঠিক নয়।",
+    "bad-name": "নাম ৩-২০ অক্ষরের হতে হবে, @ বা / থাকা যাবে না।",
+    "name-taken": "এই নামে আগেই আইডি আছে। অন্য নাম নাও।",
+    "name-not-found": "এই নামে কোনো আইডি নেই। আগে অ্যাকাউন্ট খুলো।",
+    "auth/email-already-in-use": "এই নামে আগেই আইডি আছে।",
     "auth/weak-password": "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।",
-    "auth/user-not-found": "এই ইমেইলে কোনো অ্যাকাউন্ট নেই।",
+    "auth/user-not-found": "এই নামে কোনো আইডি নেই।",
     "auth/wrong-password": "পাসওয়ার্ড ভুল।",
-    "auth/invalid-credential": "ইমেইল বা পাসওয়ার্ড ভুল।",
+    "auth/invalid-credential": "নাম বা পাসওয়ার্ড ভুল।",
     "auth/too-many-requests": "অনেকবার চেষ্টা করেছো — কিছুক্ষণ পরে আবার চেষ্টা করো।"
   };
   return map[err.code] || err.message;
@@ -258,7 +318,6 @@ function fillProfileForm() {
 $("profileForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const updates = {
-    nickname: $("pfNickname").value.trim() || state.profile.nickname,
     color: $("pfColor").value, status: $("pfStatus").value, bio: $("pfBio").value.trim()
   };
   const file = $("pfAvatar").files[0];
