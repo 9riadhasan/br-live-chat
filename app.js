@@ -67,7 +67,9 @@ const state = {
   unsubDmLog: null,
   typingTimeout: null,
   pendingLockedRoom: null,
-  lbPeriod: "week"
+  lbPeriod: "week",
+  adminUsers: [],       // users list cached by renderAdmin()
+  adminUserFilter: ""   // admin panel user search text
 };
 
 /* ---------- Small helpers ---------- */
@@ -537,6 +539,9 @@ function subscribeRooms() {
   onSnapshot(query(collection(db, "rooms"), orderBy("createdAt")), (snap) => {
     state.rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderRoomLists();
+  }, (err) => {
+    console.error("rooms listener:", err);
+    toast("রুম লোড হয়নি: " + (err.code || err.message));
   });
 }
 
@@ -578,6 +583,13 @@ $("roomPwForm").addEventListener("submit", async (e) => {
 });
 
 async function joinRoom(roomId, initial = false) {
+  // Rooms load asynchronously; if the list hasn't arrived yet, wait
+  // briefly for it instead of silently doing nothing. A join that
+  // returns early leaves currentRoom null, attaches no message
+  // listener, and every send fails silently.
+  for (let i = 0; i < 20 && !state.rooms.find(r => r.id === roomId); i++) {
+    await new Promise(r => setTimeout(r, 250));
+  }
   const room = state.rooms.find(r => r.id === roomId);
   if (!room) return;
   const prevId = state.lastRoomId;
@@ -602,6 +614,9 @@ async function joinRoom(roomId, initial = false) {
   const q = query(collection(db, "messages"), where("roomId", "==", roomId), orderBy("createdAt"), limit(200));
   state.unsubMessages = onSnapshot(q, (snap) => {
     renderChatLog(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  }, (err) => {
+    console.error("messages listener:", err);
+    toast("চ্যাট লোড হয়নি: " + (err.code || err.message));
   });
   subscribeTyping(roomId);
 }
@@ -630,7 +645,8 @@ function renderChatLog(messages) {
 /* ---------- Sending messages ---------- */
 async function sendMessage() {
   const text = $("msgInput").value.trim();
-  if (!text || !state.currentRoom) return;
+  if (!text) return;
+  if (!state.currentRoom) { toast("রুম লোড হচ্ছে, একটু পরে আবার চেষ্টা করো।"); return; }
   if (state.profile.suspendedUntil && state.profile.suspendedUntil.toDate() > new Date()) {
     return toast("তোমার অ্যাকাউন্ট সাময়িক সাসপেন্ড করা হয়েছে।");
   }
@@ -638,13 +654,21 @@ async function sendMessage() {
   if (sendMessage._last === text && Date.now() - sendMessage._lastAt < 5000) return toast("একই মেসেজ বারবার পাঠিও না।");
   sendMessage._last = text; sendMessage._lastAt = Date.now();
   $("msgInput").value = "";
-  await addDoc(collection(db, "messages"), {
-    roomId: state.currentRoomId, type: "text", senderId: state.user.uid,
-    text, createdAt: serverTimestamp()
-  });
-  await updateDoc(doc(db, "users", state.user.uid), {
-    messageCount: increment(1), weekCount: increment(1), monthCount: increment(1)
-  });
+  try {
+    await addDoc(collection(db, "messages"), {
+      roomId: state.currentRoomId, type: "text", senderId: state.user.uid,
+      text, createdAt: serverTimestamp()
+    });
+  } catch (err) {
+    $("msgInput").value = text; // put the text back so it isn't lost
+    toast("মেসেজ পাঠানো যায়নি: " + (err.code || err.message));
+    return;
+  }
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), {
+      messageCount: increment(1), weekCount: increment(1), monthCount: increment(1)
+    });
+  } catch (_) { /* message counts are best-effort */ }
   stopTyping();
 }
 $("sendBtn").addEventListener("click", sendMessage);
@@ -728,10 +752,23 @@ $("roomMembersBtn").addEventListener("click", () => { renderMembers(); openModal
 function subscribeUsers() {
   onSnapshot(query(collection(db, "users"), orderBy("nickname")), (snap) => {
     state.usersById = {};
-    snap.docs.forEach(d => { state.usersById[d.id] = { uid: d.id, ...d.data() }; });
+    snap.docs.forEach(d => {
+      const data = d.data();
+      if (!data.nickname) return; // skip placeholder / seed docs
+      state.usersById[d.id] = { uid: d.id, ...data };
+    });
     renderUserLists();
-    // Re-render chat log with fresh names/colours.
-    if (state.unsubMessages) { /* log re-renders on next snapshot; force by re-query is unnecessary */ }
+    // Live ban enforcement: if an admin banned me while I am online,
+    // sign out at once instead of waiting for the next login.
+    const me = state.user && state.usersById[state.user.uid];
+    if (me && me.banned && state.profile && !state.profile.banned) {
+      state.profile = me;
+      toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।");
+      signOut(auth).catch(() => {});
+    }
+  }, (err) => {
+    console.error("users listener:", err);
+    toast("ইউজার তালিকা লোড হয়নি: " + (err.code || err.message));
   });
 }
 
@@ -936,57 +973,273 @@ $("adminAnnounceForm").addEventListener("submit", async (e) => {
 
 /* ============================================================
    ADMIN DASHBOARD
+   Only the admin (users/{uid}.role == 'admin' — the first
+   registered user, ID 1) sees this panel. Every action here is
+   checked again by the Firestore rules, so non-admins are refused
+   even if they open the view somehow.
+   NOTE: the Firebase Auth account of a deleted user cannot be
+   removed from the client SDK — the admin deletes it in the
+   Firebase Console (Authentication > Users). Until then the name
+   cannot be re-registered.
    ============================================================ */
-async function renderAdmin() {
-  if (!state.profile || state.profile.role !== "admin") return;
-  const [usersSnap, roomsSnap, msgsSnap, reportsSnap] = await Promise.all([
-    getDocs(collection(db, "users")),
-    getDocs(collection(db, "rooms")),
-    getDocs(query(collection(db, "messages"), orderBy("createdAt", "desc"), limit(1))),
-    getDocs(query(collection(db, "reports"), where("status", "==", "open")))
-  ]);
-  $("adminStats").innerHTML = `
-    <div class="stat"><b>${usersSnap.size}</b>মোট ইউজার</div>
-    <div class="stat"><b>${Object.values(state.usersById).filter(u => u.online).length}</b>অনলাইন</div>
-    <div class="stat"><b>${roomsSnap.size}</b>রুম</div>
-    <div class="stat"><b>${reportsSnap.size}</b>খোলা রিপোর্ট</div>`;
-  $("adminUserList").innerHTML = usersSnap.docs.map(d => {
-    const u = { uid: d.id, ...d.data() };
+function isAdmin() { return state.profile && state.profile.role === "admin"; }
+
+/* The admin panel in index.html has no export button, user filter,
+   announcement list or room list, so they are created once from JS. */
+function ensureAdminExtras() {
+  const panel = $("panel-admin");
+  if (!panel) return;
+  if (!$("adminExportBox") && $("adminStats")) {
+    const box = document.createElement("div");
+    box.id = "adminExportBox";
+    box.innerHTML = `
+      <h3>📊 ইউজার তালিকা — Google Sheets</h3>
+      <p class="muted small">CSV ডাউনলোড করো, তারপর Google Sheets-এ File → Import → Upload করে খুলো। কলাম: Nickname, User ID, Join Date, Country, Online Status। পাসওয়ার্ড কখনো এক্সপোর্ট হয় না — পাসওয়ার্ড শুধু Firebase Auth-এ (হ্যাশ করা) থাকে।</p>
+      <button class="primary-btn" id="adminExportCsvBtn" type="button">📥 CSV ডাউনলোড করো</button>
+      <span class="muted small" id="adminExportInfo"></span>`;
+    panel.insertBefore(box, $("adminStats"));
+    $("adminExportCsvBtn").addEventListener("click", downloadUsersCsv);
+  }
+  if (!$("adminUserFilter") && $("adminUserList")) {
+    const f = document.createElement("input");
+    f.id = "adminUserFilter";
+    f.type = "search";
+    f.placeholder = "নাম / আইডি দিয়ে খুঁজুন...";
+    f.addEventListener("input", () => { state.adminUserFilter = f.value.trim().toLowerCase(); renderAdminUserList(); });
+    panel.insertBefore(f, $("adminUserList"));
+  }
+  if (!$("adminAnnounceList") && $("adminAnnounceForm")) {
+    const h = document.createElement("h3");
+    h.textContent = "ঘোষণাসমূহ";
+    const ul = document.createElement("ul");
+    ul.id = "adminAnnounceList"; ul.className = "user-list";
+    $("adminAnnounceForm").insertAdjacentElement("afterend", h);
+    h.insertAdjacentElement("afterend", ul);
+  }
+  if (!$("adminRoomList") && $("adminAnnounceList")) {
+    const h = document.createElement("h3");
+    h.textContent = "রুমসমূহ";
+    const ul = document.createElement("ul");
+    ul.id = "adminRoomList"; ul.className = "user-list";
+    $("adminAnnounceList").insertAdjacentElement("afterend", h);
+    h.insertAdjacentElement("afterend", ul);
+  }
+}
+
+/* Join date as YYYY-MM-DD so Google Sheets reads it as a real date. */
+function isoDate(ts) {
+  if (!ts) return "";
+  const d = ts.toDate ? ts.toDate() : new Date(ts);
+  if (isNaN(d.getTime())) return "";
+  return d.toISOString().slice(0, 10);
+}
+function csvCell(v) {
+  const s = String(v ?? "");
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+/* Export the user list as CSV — nickname, User ID, join date,
+   country, online status. NEVER passwords: they live only in
+   Firebase Auth (hashed) and are never exported, logged or stored. */
+function downloadUsersCsv() {
+  if (!isAdmin()) return toast("শুধু অ্যাডমিনের জন্য।");
+  const users = [...(state.adminUsers || [])]
+    .filter(u => u.nickname)
+    .sort((a, b) => (a.userId ?? 0) - (b.userId ?? 0));
+  const lines = [["Nickname", "User ID", "Join Date", "Country", "Online Status"].join(",")];
+  for (const u of users) {
+    lines.push([
+      csvCell(u.nickname),
+      u.userId ?? "",
+      isoDate(u.createdAt),
+      csvCell(u.country || ""),
+      u.online ? "Online" : "Offline"
+    ].join(","));
+  }
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `br-live-chat-users-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  const info = $("adminExportInfo");
+  if (info) info.textContent = `${users.length} জন ইউজার এক্সপোর্ট হয়েছে। Google Sheets-এ File → Import → Upload থেকে ফাইলটি খুলো।`;
+  toast("CSV ডাউনলোড হয়েছে।");
+}
+
+/* User list with nickname, numeric ID, join date, country and
+   online status — filtered by the admin search box. */
+function renderAdminUserList() {
+  const list = $("adminUserList");
+  if (!list) return;
+  const q = state.adminUserFilter || "";
+  const users = (state.adminUsers || []).filter(u =>
+    u.nickname && (!q || u.nickname.toLowerCase().includes(q)
+      || String(u.userId ?? "").includes(q)
+      || (u.brId || "").toLowerCase().includes(q)));
+  list.innerHTML = users.map(u => {
+    const isMe = u.uid === state.user?.uid;
+    const suspended = u.suspendedUntil && u.suspendedUntil.toDate
+      && u.suspendedUntil.toDate() > new Date();
     return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
-      <span class="uinfo">${esc(u.brId)} • ${u.role} ${u.banned ? "• 🚫 ব্যানড" : ""}</span></span>
-      <span style="margin-left:auto; display:flex; gap:4px">
-        <button class="mini-btn" data-ban="${u.uid}">${u.banned ? "আনব্যান" : "ব্যান"}</button>
-        <button class="mini-btn" data-suspend="${u.uid}">সাসপেন্ড ১ দিন</button>
-        <button class="mini-btn" data-promote="${u.uid}">${u.role === "admin" ? "ডিমোট" : "অ্যাডমিন করো"}</button>
+      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${esc(u.role || "user")}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${u.online ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
+      <span style="margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end">
+        <button class="mini-btn" data-ban="${u.uid}" ${isMe ? "disabled" : ""}>${u.banned ? "আনব্যান" : "ব্যান"}</button>
+        <button class="mini-btn" data-suspend="${u.uid}" ${isMe ? "disabled" : ""}>${suspended ? "সাসপেন্ড তুলো" : "সাসপেন্ড ১ দিন"}</button>
+        <button class="mini-btn" data-promote="${u.uid}" ${isMe ? "disabled" : ""}>${u.role === "admin" ? "ডিমোট" : "অ্যাডমিন করো"}</button>
+        <button class="mini-btn danger" data-delete-user="${u.uid}" ${isMe ? "disabled" : ""}>মুছো</button>
       </span></li>`;
-  }).join("");
-  $("adminUserList").querySelectorAll("[data-ban]").forEach(b => b.addEventListener("click", async () => {
-    const u = state.usersById[b.dataset.ban];
-    await updateDoc(doc(db, "users", b.dataset.ban), { banned: !u.banned });
-    toast(u.banned ? "আনব্যান করা হয়েছে।" : "ব্যান করা হয়েছে।"); renderAdmin();
+  }).join("") || "<li>কোনো ইউজার পাওয়া যায়নি।</li>";
+  list.querySelectorAll("[data-ban]").forEach(b => b.addEventListener("click", async () => {
+    const u = (state.adminUsers || []).find(x => x.uid === b.dataset.ban);
+    if (!u) return;
+    if (u.uid === state.user.uid) return toast("নিজেকে ব্যান করা যায় না।");
+    try {
+      await updateDoc(doc(db, "users", u.uid), { banned: !u.banned });
+      toast(u.banned ? "আনব্যান করা হয়েছে।" : "ব্যান করা হয়েছে।");
+      renderAdmin();
+    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
   }));
-  $("adminUserList").querySelectorAll("[data-suspend]").forEach(b => b.addEventListener("click", async () => {
-    const until = Timestamp.fromDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
-    await updateDoc(doc(db, "users", b.dataset.suspend), { suspendedUntil: until });
-    toast("১ দিনের জন্য সাসপেন্ড করা হয়েছে।"); renderAdmin();
+  list.querySelectorAll("[data-suspend]").forEach(b => b.addEventListener("click", async () => {
+    const u = (state.adminUsers || []).find(x => x.uid === b.dataset.suspend);
+    if (!u) return;
+    if (u.uid === state.user.uid) return toast("নিজেকে সাসপেন্ড করা যায় না।");
+    try {
+      const suspended = u.suspendedUntil && u.suspendedUntil.toDate
+        && u.suspendedUntil.toDate() > new Date();
+      if (suspended) {
+        await updateDoc(doc(db, "users", u.uid), { suspendedUntil: null });
+        toast("সাসপেন্ড তুলে নেওয়া হয়েছে।");
+      } else {
+        const until = Timestamp.fromDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
+        await updateDoc(doc(db, "users", u.uid), { suspendedUntil: until });
+        toast("১ দিনের জন্য সাসপেন্ড করা হয়েছে।");
+      }
+      renderAdmin();
+    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
   }));
-  $("adminUserList").querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
-    const u = state.usersById[b.dataset.promote];
-    await updateDoc(doc(db, "users", b.dataset.promote), { role: u.role === "admin" ? "user" : "admin" });
-    toast("রোল বদলানো হয়েছে।"); renderAdmin();
+  list.querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
+    const u = (state.adminUsers || []).find(x => x.uid === b.dataset.promote);
+    if (!u) return;
+    if (u.uid === state.user.uid && u.role === "admin") {
+      return toast("নিজেকে ডিমোট করা যায় না — অন্তত একজন অ্যাডমিন থাকতে হবে।");
+    }
+    try {
+      await updateDoc(doc(db, "users", u.uid), { role: u.role === "admin" ? "user" : "admin" });
+      toast("রোল বদলানো হয়েছে।");
+      renderAdmin();
+    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
   }));
-  $("reportList").innerHTML = reportsSnap.docs.map(d => {
-    const r = { id: d.id, ...d.data() };
-    const target = state.usersById[r.targetId];
-    const reporter = state.usersById[r.reporterId];
-    return `<li><span>🚩 <b>${esc(target?.nickname || "?")}</b> — ${esc(r.reason)}
-      <span class="uinfo">রিপোর্ট করেছে: ${esc(reporter?.nickname || "?")}</span></span>
-      <button class="mini-btn" data-resolve="${r.id}" style="margin-left:auto">সমাধান</button></li>`;
-  }).join("") || "<li>কোনো খোলা রিপোর্ট নেই।</li>";
-  $("reportList").querySelectorAll("[data-resolve]").forEach(b => b.addEventListener("click", async () => {
-    await updateDoc(doc(db, "reports", b.dataset.resolve), { status: "resolved" });
-    toast("রিপোর্ট সমাধান হয়েছে।"); renderAdmin();
-  }));
+  list.querySelectorAll("[data-delete-user]").forEach(b => b.addEventListener("click", () => deleteUserAccount(b.dataset.deleteUser)));
+}
+
+/* Delete a user: profile doc + name claim + their reports.
+   The Auth account itself cannot be deleted from the client SDK —
+   the admin removes it in Firebase Console > Authentication, and
+   until then the nickname cannot be re-registered. */
+async function deleteUserAccount(uid) {
+  if (uid === state.user?.uid) return toast("নিজের অ্যাকাউন্ট মুছা যায় না।");
+  const u = (state.adminUsers || []).find(x => x.uid === uid) || state.usersById[uid];
+  if (!u || !u.nickname) return toast("ইউজার পাওয়া যায়নি।");
+  if (!confirm(`"${u.nickname}" (ID ${u.userId ?? u.brId ?? "?"}) এর অ্যাকাউন্ট মুছে ফেলবে?\nপ্রোফাইল ও নামের দাবি মুছে যাবে। এই কাজ ফেরানো যাবে না।`)) return;
+  try {
+    const key = u.nickname.toLowerCase();
+    await deleteDoc(doc(db, "users", uid));
+    await deleteDoc(doc(db, "usernames", key)).catch(() => {});
+    const [asTarget, asReporter] = await Promise.all([
+      getDocs(query(collection(db, "reports"), where("targetId", "==", uid))),
+      getDocs(query(collection(db, "reports"), where("reporterId", "==", uid)))
+    ]);
+    for (const d of [...asTarget.docs, ...asReporter.docs]) {
+      await deleteDoc(d.ref).catch(() => {});
+    }
+    toast("ইউজার মুছে ফেলা হয়েছে। Firebase Console → Authentication থেকে তার লগইন অ্যাকাউন্টটাও মুছে দাও, নাহলে নামটা আবার খোলা যাবে না।");
+    renderAdmin();
+  } catch (err) {
+    toast("মুছতে সমস্যা হয়েছে: " + (err.message || err.code || ""));
+  }
+}
+
+async function renderAdmin() {
+  if (!isAdmin()) return;
+  ensureAdminExtras();
+  if (!$("adminStats") || !$("adminUserList") || !$("reportList")) return;
+  try {
+    const [usersSnap, roomsSnap, reportsSnap, annSnap] = await Promise.all([
+      getDocs(collection(db, "users")),
+      getDocs(collection(db, "rooms")),
+      getDocs(query(collection(db, "reports"), where("status", "==", "open"))),
+      getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(10)))
+    ]);
+    state.adminUsers = usersSnap.docs
+      .map(d => ({ uid: d.id, ...d.data() }))
+      .filter(u => u.nickname) // skip placeholder / seed docs
+      .sort((a, b) => (a.userId ?? 0) - (b.userId ?? 0));
+    const onlineCount = state.adminUsers.filter(u => u.online).length;
+    $("adminStats").innerHTML = `
+      <div class="stat"><b>${state.adminUsers.length}</b>মোট ইউজার</div>
+      <div class="stat"><b>${onlineCount}</b>অনলাইন</div>
+      <div class="stat"><b>${roomsSnap.size}</b>রুম</div>
+      <div class="stat"><b>${reportsSnap.size}</b>খোলা রিপোর্ট</div>`;
+    renderAdminUserList();
+    $("reportList").innerHTML = reportsSnap.docs.map(d => {
+      const r = { id: d.id, ...d.data() };
+      const target = state.usersById[r.targetId];
+      const reporter = state.usersById[r.reporterId];
+      return `<li><span>🚩 <b>${esc(target?.nickname || "?")}</b> — ${esc(r.reason)}
+        <span class="uinfo">রিপোর্ট করেছে: ${esc(reporter?.nickname || "?")} • ${fmtDate(r.createdAt)}</span></span>
+        <span style="margin-left:auto; display:flex; gap:4px">
+          <button class="mini-btn" data-resolve="${r.id}">সমাধান</button>
+          <button class="mini-btn danger" data-del-report="${r.id}">মুছো</button>
+        </span></li>`;
+    }).join("") || "<li>কোনো খোলা রিপোর্ট নেই।</li>";
+    $("reportList").querySelectorAll("[data-resolve]").forEach(b => b.addEventListener("click", async () => {
+      try {
+        await updateDoc(doc(db, "reports", b.dataset.resolve), { status: "resolved" });
+        toast("রিপোর্ট সমাধান হয়েছে।"); renderAdmin();
+      } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+    }));
+    $("reportList").querySelectorAll("[data-del-report]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("এই রিপোর্টটি মুছে ফেলবে?")) return;
+      try {
+        await deleteDoc(doc(db, "reports", b.dataset.delReport));
+        toast("রিপোর্ট মুছে ফেলা হয়েছে।"); renderAdmin();
+      } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+    }));
+    const annList = $("adminAnnounceList");
+    if (annList) {
+      annList.innerHTML = annSnap.docs.map(d => {
+        const a = { id: d.id, ...d.data() };
+        return `<li><span>📢 ${esc(a.text)} <span class="uinfo">${fmtDate(a.createdAt)}</span></span>
+          <button class="mini-btn danger" data-del-ann="${a.id}" style="margin-left:auto">মুছো</button></li>`;
+      }).join("") || "<li>কোনো ঘোষণা নেই।</li>";
+      annList.querySelectorAll("[data-del-ann]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm("এই ঘোষণাটি মুছে ফেলবে?")) return;
+        try {
+          await deleteDoc(doc(db, "announcements", b.dataset.delAnn));
+          toast("ঘোষণা মুছে ফেলা হয়েছে।"); renderAdmin();
+        } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+      }));
+    }
+    const roomList = $("adminRoomList");
+    if (roomList) {
+      roomList.innerHTML = roomsSnap.docs.map(d => {
+        const r = { id: d.id, ...d.data() };
+        return `<li><span>${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
+          <span class="uinfo">${esc(r.category || "")} • ${r.builtin ? "বিল্ট-ইন রুম" : "ইউজারের রুম"}</span></span>
+          ${r.builtin ? "" : `<button class="mini-btn danger" data-del-room="${r.id}" style="margin-left:auto">মুছো</button>`}</li>`;
+      }).join("") || "<li>কোনো রুম নেই।</li>";
+      roomList.querySelectorAll("[data-del-room]").forEach(b => b.addEventListener("click", async () => {
+        if (!confirm("এই রুমটি মুছে ফেলবে? রুমের মেসেজগুলো থেকে যাবে।")) return;
+        try {
+          await deleteDoc(doc(db, "rooms", b.dataset.delRoom));
+          toast("রুম মুছে ফেলা হয়েছে।"); renderAdmin();
+        } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+      }));
+    }
+  } catch (err) {
+    toast("অ্যাডমিন তথ্য লোড হয়নি: " + (err.message || err.code || ""));
+  }
 }
 
 /* ============================================================
