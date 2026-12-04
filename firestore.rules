@@ -98,7 +98,9 @@ service cloud.firestore {
         && request.auth.uid in request.resource.data.members;
       allow delete: if isAdmin();
       match /messages/{msgId} {
-        allow read, create: if isSignedIn()
+        allow read: if isSignedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
+        allow create: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members
           && request.resource.data.senderId == request.auth.uid;
         allow update: if isSignedIn()
