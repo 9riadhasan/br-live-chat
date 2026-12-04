@@ -236,7 +236,7 @@ async function register(nickname, password) {
     await updateProfile(cred.user, { displayName: nickname });
     // 5. First ever account becomes admin (one-time claim in meta/adminClaim).
     step = "অ্যাডমিন দাবি";
-    await claimAdminIfFirst(uid);
+    if (await claimAdminIfFirst(uid)) profile.role = "admin"; // show admin tools at once, no reload
     return profile;
   } catch (err) {
     tagStep(err, step);
@@ -261,16 +261,18 @@ async function claimAdminIfFirst(uid) {
       try {
         const snap = await getDoc(ref);
         if (!snap.exists()) await setDoc(ref, { uid, claimedAt: serverTimestamp() });
-      } catch (_) { return; }
-    } else { return; }
+      } catch (_) { return false; }
+    } else { return false; }
   }
   try {
     const snap = await getDoc(ref);
     if (snap.exists() && snap.data().uid === uid) {
       await updateDoc(doc(db, "users", uid), { role: "admin" });
       if (state.profile) state.profile.role = "admin";
+      return true;
     }
   } catch (_) { /* not first — ignore */ }
+  return false;
 }
 
 async function loadProfile(uid) {
@@ -592,6 +594,9 @@ async function joinRoom(roomId, initial = false) {
   }
   const room = state.rooms.find(r => r.id === roomId);
   if (!room) return;
+  // Clear the log now so messages from the previous room never show
+  // in the new room while its snapshot loads.
+  $("chatLog").innerHTML = "";
   const prevId = state.lastRoomId;
   state.currentRoomId = roomId;
   state.currentRoom = room;
@@ -1164,24 +1169,41 @@ async function renderAdmin() {
   if (!isAdmin()) return;
   ensureAdminExtras();
   if (!$("adminStats") || !$("adminUserList") || !$("reportList")) return;
+  // Users and rooms come from the live subscriptions, so the user list
+  // never fails because another collection (reports/announcements)
+  // could not be read. Reports and announcements load independently
+  // below, each with its own error handling.
+  state.adminUsers = Object.values(state.usersById)
+    .filter(u => u.nickname) // skip placeholder / seed docs
+    .sort((a, b) => (a.userId ?? 0) - (b.userId ?? 0));
+  const onlineCount = state.adminUsers.filter(u => u.online).length;
+  const rooms = state.rooms || [];
+  $("adminStats").innerHTML = `
+    <div class="stat"><b>${state.adminUsers.length}</b>মোট ইউজার</div>
+    <div class="stat"><b>${onlineCount}</b>অনলাইন</div>
+    <div class="stat"><b>${rooms.length}</b>রুম</div>
+    <div class="stat"><b id="adminOpenReports">…</b>খোলা রিপোর্ট</div>`;
+  renderAdminUserList();
+  const roomList = $("adminRoomList");
+  if (roomList) {
+    roomList.innerHTML = rooms.map(r => {
+      return `<li><span>${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
+        <span class="uinfo">${esc(r.category || "")} • ${r.builtin ? "বিল্ট-ইন রুম" : "ইউজারের রুম"}</span></span>
+        ${r.builtin ? "" : `<button class="mini-btn danger" data-del-room="${r.id}" style="margin-left:auto">মুছো</button>`}</li>`;
+    }).join("") || "<li>কোনো রুম নেই।</li>";
+    roomList.querySelectorAll("[data-del-room]").forEach(b => b.addEventListener("click", async () => {
+      if (!confirm("এই রুমটি মুছে ফেলবে? রুমের মেসেজগুলো থেকে যাবে।")) return;
+      try {
+        await deleteDoc(doc(db, "rooms", b.dataset.delRoom));
+        toast("রুম মুছে ফেলা হয়েছে।"); renderAdmin();
+      } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+    }));
+  }
+  // Open reports (admin-only query; a failure shows only in this section).
   try {
-    const [usersSnap, roomsSnap, reportsSnap, annSnap] = await Promise.all([
-      getDocs(collection(db, "users")),
-      getDocs(collection(db, "rooms")),
-      getDocs(query(collection(db, "reports"), where("status", "==", "open"))),
-      getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(10)))
-    ]);
-    state.adminUsers = usersSnap.docs
-      .map(d => ({ uid: d.id, ...d.data() }))
-      .filter(u => u.nickname) // skip placeholder / seed docs
-      .sort((a, b) => (a.userId ?? 0) - (b.userId ?? 0));
-    const onlineCount = state.adminUsers.filter(u => u.online).length;
-    $("adminStats").innerHTML = `
-      <div class="stat"><b>${state.adminUsers.length}</b>মোট ইউজার</div>
-      <div class="stat"><b>${onlineCount}</b>অনলাইন</div>
-      <div class="stat"><b>${roomsSnap.size}</b>রুম</div>
-      <div class="stat"><b>${reportsSnap.size}</b>খোলা রিপোর্ট</div>`;
-    renderAdminUserList();
+    const reportsSnap = await getDocs(query(collection(db, "reports"), where("status", "==", "open")));
+    const openEl = $("adminOpenReports");
+    if (openEl) openEl.textContent = reportsSnap.size;
     $("reportList").innerHTML = reportsSnap.docs.map(d => {
       const r = { id: d.id, ...d.data() };
       const target = state.usersById[r.targetId];
@@ -1206,6 +1228,15 @@ async function renderAdmin() {
         toast("রিপোর্ট মুছে ফেলা হয়েছে।"); renderAdmin();
       } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
     }));
+  } catch (err) {
+    console.error("reports load:", err);
+    const openEl = $("adminOpenReports");
+    if (openEl) openEl.textContent = "?";
+    $("reportList").innerHTML = "<li>রিপোর্ট লোড হয়নি।</li>";
+  }
+  // Recent announcements (same independent loading).
+  try {
+    const annSnap = await getDocs(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(10)));
     const annList = $("adminAnnounceList");
     if (annList) {
       annList.innerHTML = annSnap.docs.map(d => {
@@ -1221,24 +1252,10 @@ async function renderAdmin() {
         } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
       }));
     }
-    const roomList = $("adminRoomList");
-    if (roomList) {
-      roomList.innerHTML = roomsSnap.docs.map(d => {
-        const r = { id: d.id, ...d.data() };
-        return `<li><span>${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
-          <span class="uinfo">${esc(r.category || "")} • ${r.builtin ? "বিল্ট-ইন রুম" : "ইউজারের রুম"}</span></span>
-          ${r.builtin ? "" : `<button class="mini-btn danger" data-del-room="${r.id}" style="margin-left:auto">মুছো</button>`}</li>`;
-      }).join("") || "<li>কোনো রুম নেই।</li>";
-      roomList.querySelectorAll("[data-del-room]").forEach(b => b.addEventListener("click", async () => {
-        if (!confirm("এই রুমটি মুছে ফেলবে? রুমের মেসেজগুলো থেকে যাবে।")) return;
-        try {
-          await deleteDoc(doc(db, "rooms", b.dataset.delRoom));
-          toast("রুম মুছে ফেলা হয়েছে।"); renderAdmin();
-        } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
-      }));
-    }
   } catch (err) {
-    toast("অ্যাডমিন তথ্য লোড হয়নি: " + (err.message || err.code || ""));
+    console.error("announcements load:", err);
+    const annList = $("adminAnnounceList");
+    if (annList) annList.innerHTML = "<li>ঘোষণা লোড হয়নি।</li>";
   }
 }
 
