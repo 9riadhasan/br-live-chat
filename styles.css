@@ -99,7 +99,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .tool-btn[data-view="profile"] { color: #495057; }
 .tool-btn[data-view="search"] { color: #1971c2; }
 .tool-btn[data-view="purse"] { color: #2fae4e; }
-.tool-btn[data-view="market"] { color: #e67700; }
+.tool-btn[data-view="market"] { color: #2f9e44; }
 .tool-btn[data-view="admin"] { color: #5f3dc4; }
 .tool-btn[data-view="settings"] { color: #0b7285; }
 .tool-btn[data-view="help"] { color: #e8590c; }
@@ -234,14 +234,18 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .chat-head strong { font-size: 16px; }
 .chat-head-actions { display: flex; gap: 6px; align-items: center; }
-/* Live online male/female counts, like the reference's blue/pink pills. */
-.gender-pill {
-  min-width: 36px; padding: 4px 10px; border-radius: 10px; color: #fff;
-  font-weight: 800; font-size: 14px; text-align: center; line-height: 1.3;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 3px rgba(0, 0, 0, .3);
+/* Live online male/female counts: BIG badges at the top-right corner
+   of the header bar, like the reference's blue "8" / pink "4" pills.
+   The pink badge overlaps the blue one's right edge, as in the reference. */
+.mf-badges { display: flex; align-items: center; flex: none; }
+.mf-badge {
+  min-width: 46px; height: 30px; padding: 2px 10px; border-radius: 16px;
+  color: #fff; font-weight: 800; font-size: 18px; line-height: 26px; text-align: center;
+  border: 1px solid rgba(255, 255, 255, .35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 3px rgba(0, 0, 0, .18), 0 2px 5px rgba(0, 0, 0, .45);
 }
-.male-pill { background: linear-gradient(#5cb3e8, #2f8fce); }
-.female-pill { background: linear-gradient(#f27ba4, #e75480); }
+.mf-male { background: linear-gradient(#6ec1f0, #1f8ae0 55%, #1573c2); }
+.mf-female { background: linear-gradient(#ff9ec4, #f0568f 55%, #d6336c); margin-left: -8px; position: relative; z-index: 1; }
 /* Own profile card in the Profile panel + its inbox entry. */
 .my-profile { text-align: center; padding: 6px 0 2px; }
 .my-profile h3 { margin: 6px 0 2px; font-size: 19px; }
@@ -265,7 +269,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .chat-log::-webkit-scrollbar-thumb { background: #8f8f8f; border-radius: 5px; }
 .chat-log .line { padding: 3px 8px; word-break: break-word; border-radius: 5px; }
 .chat-log .line:hover { background: rgba(127, 179, 200, .45); }
-.chat-log .sender { font-weight: 800; cursor: pointer; }
+/* Gold crown before every sender name, like the reference. */
+.chat-log .crown { font-size: 1.1em; line-height: 1; margin-right: 1px; }
+.user-list .crown { font-size: 14px; line-height: 1; }
+.chat-log .sender { font-weight: 800; cursor: pointer; font-size: 1.18em; }
 .chat-log .sender:hover { text-decoration: underline; }
 .chat-log .time { color: #6f6f6f; font-size: 11px; margin-left: 6px; font-weight: 400; }
 .chat-log .sys { color: #4c4c4c; font-style: italic; }
@@ -526,9 +533,14 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .panel[hidden-panel] { display: none; }
   .panel-close { display: block; }
   .logo { font-size: 18px; }
-  #topbar { gap: 10px; padding: 6px 10px; }
-  .tool-btn { width: 44px; height: 44px; }
-  .tool-btn .ic { width: 24px; height: 24px; }
+  #topbar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
+  /* The toolbar gets its own full-width row and the buttons grow/shrink
+     to fill it, so ALL 8 buttons + the admin shield always fit in one
+     row with no cutoff and no horizontal scroll — at 360px, 320px and
+     wider alike (the reference fits all 8 the same way). */
+  .toolbar { order: 3; flex-basis: 100%; justify-content: center; gap: 4px; overflow-x: visible; }
+  .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: auto; aspect-ratio: 1; max-width: 52px; }
+  .tool-btn .ic { width: 58%; height: auto; }
   .me #meName { display: none; }
   .chat-log { font-size: 15px; padding: 10px 12px; }
 }
@@ -539,11 +551,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
     display: block; position: fixed; left: 0; top: 60px; bottom: 0;
     width: min(280px, 85vw); z-index: 60; box-shadow: var(--shadow-lg);
   }
-  #topbar { flex-wrap: wrap; gap: 8px; }
-  .toolbar { order: 3; flex-basis: 100%; }
+  #topbar { gap: 8px; }
   .logo { font-size: 17px; }
-  .tool-btn { width: 42px; height: 42px; }
-  .tool-btn .ic { width: 23px; height: 23px; }
   .me img { width: 30px; height: 30px; }
   .me .brid { display: none; }
   #logoutBtn { padding: 4px 8px; font-size: 12px; }
@@ -556,4 +565,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .icon-btn { padding: 6px 8px; }
   .modal { padding: 20px 16px; }
   .dm-log { height: 280px; }
+}
+/* Very narrow phones: shrink the header badges so logo + badges +
+   avatar + logout still fit on one row. */
+@media (max-width: 480px) {
+  #topbar { padding: 6px 8px; }
+  .mf-badge { min-width: 40px; height: 26px; font-size: 15px; line-height: 22px; }
 }
