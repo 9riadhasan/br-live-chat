@@ -224,3 +224,28 @@ input:focus, select:focus { outline: 2px solid var(--pink); outline-offset: -1px
   .sidebar { display: none; }
   .sidebar.open { display: block; position: fixed; left: 0; top: 58px; bottom: 0; width: min(280px, 85vw); z-index: 60; box-shadow: var(--shadow); }
 }
+
+/* ---------- Classic AVACS auth ---------- */
+.auth-card.compact { max-width: 380px; }
+.connect-btn {
+  font-size: 18px; letter-spacing: 2px; padding: 12px;
+  background: linear-gradient(#ff5c8a, #d6336c);
+}
+.connect-btn:disabled { opacity: .6; cursor: wait; }
+.link-btn {
+  background: none; border: none; color: var(--pink); cursor: pointer;
+  font-size: 13px; text-decoration: underline; padding: 4px;
+}
+.loading { text-align: center; color: var(--muted); font-size: 14px; margin-top: 10px; }
+.spinner {
+  display: inline-block; width: 16px; height: 16px; vertical-align: -3px;
+  border: 2px solid #f3c2d1; border-top-color: var(--pink); border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.avatar-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.avatar-pick img {
+  width: 100%; border-radius: 12px; border: 2px solid transparent;
+  cursor: pointer; background: #f6f6f6;
+}
+.avatar-pick img.selected { border-color: var(--pink); }
