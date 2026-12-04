@@ -24,12 +24,12 @@ import {
    NEVER commit real keys: keep them in .env / Netlify env vars and
    replace the placeholders below at deploy time. See README.md. */
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
+  apiKey: "AIzaSyApJ7emer5a6_QC93FYwTUVe0jXnd3ayak",
   authDomain: "br-live-chat-c6096.firebaseapp.com",
   projectId: "br-live-chat-c6096",
-  storageBucket: "br-live-chat-c6096.appspot.com",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  storageBucket: "br-live-chat-c6096.firebasestorage.app",
+  messagingSenderId: "870011741678",
+  appId: "1:870011741678:web:b3714550d3c87a9fea1aff"
 };
 
 const app = initializeApp(firebaseConfig);
