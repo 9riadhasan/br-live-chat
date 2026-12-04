@@ -461,11 +461,12 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    reference, buttons hanging half below the modal's bottom edge.
    overflow visible so the overlapping title pill never makes a
    scrollbar on these small popups. */
-.modal.center { overflow: visible; }
-.modal.center h3 { font-size: 18px; line-height: 1.35; }
-.modal.center p { text-align: center; font-weight: 700; font-size: 16px; line-height: 1.55; color: #222; }
+.modal.center { max-width: 300px; padding: 0 14px 16px; overflow: visible; }
+.modal.center h3 { font-size: 17px; line-height: 1.35; }
+.modal.center p { text-align: center; font-weight: 700; font-size: 14px; line-height: 1.5; color: #222; }
 .modal.center p.muted { font-weight: 500; font-size: 14px; color: #777; }
-.modal.center .modal-actions { margin: 16px -4px -30px; }
+.modal.center .modal-actions { margin: 14px -4px -30px; }
+.modal.center .modal-actions .pill-btn { flex: 1; font-size: 14px; }
 /* Profile modal: the nickname keeps its own colour on a plain heading. */
 #profileModal h3 { background: none; box-shadow: none; text-shadow: none; margin: 0 0 12px; padding: 0; border-radius: 0; }
 .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
