@@ -2,13 +2,17 @@ rules_version = '2';
 
 // BR Live Chat — Firestore security rules (production)
 // Principles:
-//  - Only signed-in users can read/write.
+//  - Guests (not signed in) can READ public data only: user profiles,
+//    the room list, public-room messages, announcements and typing.
+//    Every write still needs a signed-in user.
 //  - Users own their profile doc; only admins can change roles/bans.
 //  - Room messages are readable by any signed-in user, but only the
-//    sender (or an admin) can delete them.
+//    sender (or an admin) can delete them. Guests read only messages
+//    in public rooms (roomPublic == true; old messages without the
+//    field count as public).
 //  - Private chats are visible ONLY to the two participants.
 //  - Reports can be created by anyone signed in, resolved only by admins.
-//  - Announcements are written only by admins, readable by all signed-in users.
+//  - Announcements are written only by admins, readable by everyone.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -22,7 +26,9 @@ service cloud.firestore {
 
     // ---- Users ----
     match /users/{uid} {
-      allow read: if isSignedIn();
+      // Public read: guests need the online list and sender names.
+      // User docs hold no secrets (passwords live only in Auth).
+      allow read: if true;
       // A user creates/updates their own profile, but cannot grant
       // themselves admin, ban themselves, or edit another's doc.
       allow create: if isSelf(uid)
@@ -57,7 +63,9 @@ service cloud.firestore {
 
     // ---- Rooms ----
     match /rooms/{roomId} {
-      allow read: if isSignedIn();
+      // Public read: guests need the room list (locked rooms are
+      // hidden from them by the app, never by the rules).
+      allow read: if true;
       allow create: if isSignedIn()
         && (request.resource.data.ownerId == request.auth.uid
           // Seeding the six built-in rooms (owner "system").
@@ -70,7 +78,10 @@ service cloud.firestore {
 
     // ---- Room messages ----
     match /messages/{msgId} {
-      allow read: if isSignedIn();
+      // Signed-in users read everything; guests read only messages
+      // from public rooms. Old messages without roomPublic default
+      // to public so the existing chat history stays visible.
+      allow read: if isSignedIn() || resource.data.get('roomPublic', true) == true;
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text.size() <= 1000;
@@ -133,13 +144,13 @@ service cloud.firestore {
 
     // ---- Announcements (admin writes, everyone reads) ----
     match /announcements/{annId} {
-      allow read: if isSignedIn();
+      allow read: if true;
       allow create, update, delete: if isAdmin();
     }
 
     // ---- Typing indicators (ephemeral) ----
     match /typing/{typingId} {
-      allow read: if isSignedIn();
+      allow read: if true;
       allow create, update, delete: if isSignedIn()
         && request.resource.data.uid == request.auth.uid;
     }
