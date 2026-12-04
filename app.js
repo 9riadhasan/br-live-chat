@@ -377,7 +377,8 @@ function subscribeLive() {
   subscribeRooms();
   subscribeUsers();
   subscribeAnnouncements();
-  subscribeDmBadge();
+  // NOTE: subscribeDmBadge() is NOT here — it is auth-dependent (its
+  // listener dies on sign-out), so enterApp() calls it on every login.
 }
 
 // Enter the main app after a successful login / registration.
@@ -397,6 +398,7 @@ async function enterApp() {
   fillProfileForm();
   await seedBuiltinRooms();
   subscribeLive();
+  subscribeDmBadge(); // re-attached on every login + badge computed at once
   subscribeFriendRequests();
   await joinRoom(state.currentRoomId, true);
   showView("community");
@@ -1070,18 +1072,44 @@ $("dmSendBtn").addEventListener("click", sendDm);
 $("dmInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendDm(); });
 
 async function renderDmList() {
-  const snap = await getDocs(query(collection(db, "privateChats"),
-    where("members", "array-contains", state.user.uid), orderBy("updatedAt", "desc"), limit(20)));
-  $("dmList").innerHTML = snap.docs.map(d => {
-    const c = d.data();
-    const peerId = c.members.find(id => id !== state.user.uid);
-    const peer = state.usersById[peerId];
-    if (!peer) return "";
-    return `<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${esc(peer.nickname)}</span>
-      <span class="uinfo">${esc(c.lastMessage || "")}</span></span></li>`;
-  }).join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
-  bindUserRows($("dmList"));
-  $("dmList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openDm(state.usersById[el.dataset.uid])));
+  // NOTE (v15 root-cause fix): the old query used
+  // orderBy("updatedAt", "desc") on privateChats, which needs a
+  // composite index (members + updatedAt) that the live project does
+  // NOT have — the query failed FAILED_PRECONDITION and, with no error
+  // handling, the inbox silently stayed empty (verified by a direct
+  // REST runQuery: orderBy version = 400 "requires an index", the
+  // plain array-contains version works). So: fetch without orderBy
+  // (single-field indexes are automatic) and sort newest-first here.
+  try {
+    const snap = await getDocs(query(collection(db, "privateChats"),
+      where("members", "array-contains", state.user.uid), limit(100)));
+    const chats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const tsMs = (ts) => { const d = ts && tsToDate(ts); return d ? d.getTime() : 0; };
+    chats.sort((a, b) => tsMs(b.updatedAt) - tsMs(a.updatedAt));
+    const rows = [];
+    for (const c of chats.slice(0, 20)) {
+      const peerId = (c.members || []).find(id => id !== state.user.uid);
+      const peer = peerId && state.usersById[peerId];
+      if (!peer) continue;
+      // Unread count for this conversation (messages from the peer
+      // that are still unread).
+      let unread = 0;
+      try {
+        const ms = await getDocs(query(collection(db, "privateChats", c.id, "messages"), where("read", "==", false), limit(50)));
+        unread = ms.docs.filter(m => m.data().senderId !== state.user.uid).length;
+      } catch (e) { /* unread count is best-effort; the row still shows */ }
+      rows.push(`<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${esc(peer.nickname)}</span>
+        <span class="uinfo">${esc(c.lastMessage || "")}</span></span>${unread ? `<i class="badge" style="margin-left:auto">${unread > 99 ? "99+" : unread}</i>` : ""}</li>`);
+    }
+    $("dmList").innerHTML = rows.join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
+    // Only the DM opener here — NOT bindUserRows (that would also
+    // attach the profile opener to the same rows and open two modals).
+    $("dmList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openDm(state.usersById[el.dataset.uid])));
+  } catch (e) {
+    // A failed inbox load must be visible, not a silently empty list.
+    console.error("dm list:", e);
+    toast("ইনবক্স লোড হয়নি: " + (e.code || e.message));
+  }
 }
 
 /* ---------- Own profile panel + unread DM badge ---------- */
@@ -1130,10 +1158,18 @@ async function updateMsgBadge() {
   } catch (e) { console.error("badge:", e); /* badge is best-effort; never break the app */ }
 }
 // Live badge: recompute whenever my private-chat list changes.
+// Re-attached on EVERY login (enterApp calls this): the listener dies
+// with permission-denied when the user signs out, and subscribeLive()
+// only runs once per page session — so a re-login used to leave a dead
+// listener and the badge only refreshed when something happened to
+// call updateMsgBadge() directly (the ~1 minute badge delay). The
+// error callback clears the handle so the next login can re-attach.
 function subscribeDmBadge() {
-  if (!state.user || state.dmBadgeSub) return;
-  state.dmBadgeSub = true;
-  onSnapshot(query(collection(db, "privateChats"), where("members", "array-contains", state.user.uid)), () => updateMsgBadge(), () => {});
+  if (!state.user) return;
+  if (state.dmBadgeUnsub) { state.dmBadgeUnsub(); state.dmBadgeUnsub = null; }
+  state.dmBadgeUnsub = onSnapshot(query(collection(db, "privateChats"), where("members", "array-contains", state.user.uid)),
+    () => updateMsgBadge(),
+    (err) => { console.error("dm badge listener:", err); state.dmBadgeUnsub = null; });
   updateMsgBadge();
 }
 
