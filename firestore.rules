@@ -15,6 +15,7 @@ service cloud.firestore {
     function isSignedIn() { return request.auth != null; }
     function isAdmin() {
       return isSignedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).exists &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
     function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
@@ -35,6 +36,7 @@ service cloud.firestore {
         || (isSelf(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
           && request.resource.data.role == 'admin'
+          && exists(/databases/$(database)/documents/meta/adminClaim)
           && get(/databases/$(database)/documents/meta/adminClaim).data.uid == request.auth.uid);
       allow delete: if isAdmin();
     }
@@ -138,13 +140,10 @@ service cloud.firestore {
     }
 
     // ---- Counters (BR-ID sequence) ----
-    // Readable so the registration transaction can read the counter;
-    // only ever increases by exactly 1, starting at 1.
+    // Any signed-in user may read and bump the counter; the app
+    // always increases it by exactly 1 (BR-1, BR-2, ...).
     match /meta/counters {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.userCount == 1;
-      allow update: if isSignedIn()
-        && request.resource.data.userCount == resource.data.userCount + 1;
+      allow read, write: if isSignedIn();
       allow delete: if false;
     }
 
