@@ -3,6 +3,7 @@
    Grey chat background, flat classic log, glossy round toolbar
    ============================================================ */
 * { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
 :root {
   --pink: #d6336c;
   --pink-dark: #a61e4d;
