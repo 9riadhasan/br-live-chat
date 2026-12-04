@@ -20,7 +20,7 @@ No fake users, no hardcoded messages — all data comes from Firebase (Auth + Fi
 - **বন্ধুত্বের অনুরোধ** — পাঠানো / গ্রহণ / বাতিল
 - **ইমোজি + ছবি আপলোড** — Firebase Storage-এ
 - **লিডারবোর্ড** — সাপ্তাহিক / মাসিক / সবসময়, অ্যান্টি-স্প্যাম নিয়মসহ
-- **অ্যাডমিন ড্যাশবোর্ড** — ইউজার সংখ্যা, অনলাইন, ব্যান / সাসপেন্ড / অ্যাডমিন বানানো, রুম ম্যানেজমেন্ট, রিপোর্ট, ঘোষণা
+- **অ্যাডমিন ড্যাশবোর্ড** — ইউজার তালিকা (নিকনেম, নম্বর আইডি, যোগদানের তারিখ, দেশ, অনলাইন অবস্থা), ব্যান / আনব্যান / ১ দিন সাসপেন্ড, অ্যাডমিন বানানো / ডিমোট, ইউজার মুছে ফেলা, রিপোর্ট দেখা ও সমাধান, ঘোষণা দেওয়া ও মোছা, রুম মোছা, আর ইউজার তালিকা CSV ডাউনলোড করে Google Sheets-এ নেওয়া (পাসওয়ার্ড কখনো এক্সপোর্ট হয় না)
 - **ইউজার খোঁজা** — নিকনেম বা আইডি নম্বর দিয়ে
 
 ## 🗂️ ফোল্ডার স্ট্রাকচার / Structure
@@ -52,8 +52,44 @@ br-live-chat/
 | `friends` | members[uid, uid] |
 | `reports` | reporterId, targetId, reason, status |
 | `announcements` | text, authorId |
-| `typing` | রুমে কে লিখছে (ephemeral) |
+| `usernames` | নামের দাবি: doc id = ছোট হাতের নিকনেম, fields: uid, nickname, email |
 | `meta/counters` | ইউজার আইডি কাউন্টার (userCount) |
+| `meta/adminClaim` | প্রথম অ্যাডমিনের একবারের দাবি (uid) |
+| `typing` | রুমে কে লিখছে (ephemeral) |
+
+## 🛡️ অ্যাডমিন প্যানেল / Admin panel
+
+প্রথম যে অ্যাকাউন্ট খুলবে (ইউজার আইডি **1**), সে-ই অ্যাডমিন। অ্যাডমিন লগইন করলে উপরের টুলবারে **🛡️ Admin** বোতাম দেখা যায়। অন্য কেউ এই প্যানেল খুলতে পারবে না — Firestore রুলসও প্রতিটি কাজ আবার যাচাই করে।
+
+The first account to register (User ID **1**) is the admin. When the admin logs in, the **🛡️ Admin** button appears in the top toolbar. Nobody else can open this panel — the Firestore rules re-check every action.
+
+অ্যাডমিন যা যা করতে পারে / What the admin can do:
+
+- **ইউজার তালিকা দেখা** — নিকনেম, নম্বর আইডি (1, 2, 3...), যোগদানের তারিখ, দেশ, অনলাইন অবস্থা, রোল (user/admin), ব্যান/সাসপেন্ড অবস্থা। নাম বা আইডি দিয়ে খোঁজা যায়।
+- **ব্যান / আনব্যান** — ব্যান করা ইউজার সাথে সাথে লগআউট হয়ে যায়, আর আবার ঢুকতে পারে না।
+- **সাসপেন্ড ১ দিন** — ২৪ ঘণ্টা মেসেজ পাঠাতে পারবে না; আবার চাপলে সাসপেন্ড তুলে নেওয়া যায়।
+- **অ্যাডমিন বানানো / ডিমোট** — নিজেকে ডিমোট করা যায় না (অন্তত একজন অ্যাডমিন থাকতেই হবে)।
+- **ইউজার মুছে ফেলা** — প্রোফাইল, নামের দাবি (`usernames`) আর তার রিপোর্টগুলো মুছে যায়। ⚠️ তবে Firebase-এর লগইন অ্যাকাউন্ট (Auth) ব্রাউজার থেকে মোছা যায় না — তাই ইউজার মোছার পর Firebase Console → **Authentication → Users** থেকে সেই অ্যাকাউন্টটাও মুছে দিতে হবে, নাহলে একই নামে আবার অ্যাকাউন্ট খোলা যাবে না।
+- **রিপোর্ট দেখা ও সমাধান** — খোলা রিপোর্টগুলো দেখা, সমাধান করা বা মুছে ফেলা যায়।
+- **ঘোষণা দেওয়া ও মোছা** — ঘোষণা সবার উপরে ব্যানারে দেখায়; পুরোনো ঘোষণা তালিকা থেকে মোছা যায়।
+- **রুম মোছা** — ইউজারদের বানানো রুম মোছা যায় (৬টি বিল্ট-ইন রুম মোছা যায় না)।
+
+## 📊 Google Sheets-এ ইউজার তালিকা / Export users to Google Sheets
+
+অ্যাডমিন প্যানেলের **📥 CSV ডাউনলোড করো** বোতাম চাপলে `br-live-chat-users-YYYY-MM-DD.csv` ফাইল নামে। কলাম: **Nickname, User ID, Join Date, Country, Online Status** — আইডি অনুযায়ী সাজানো (1, 2, 3...)।
+
+In the admin panel, press **📥 CSV ডাউনলোড করো** to download `br-live-chat-users-YYYY-MM-DD.csv` with columns **Nickname, User ID, Join Date, Country, Online Status**, sorted by User ID (1, 2, 3...).
+
+Google Sheets-এ খুলতে / To open in Google Sheets:
+
+1. [Google Sheets](https://sheets.google.com) খোলো → **Blank spreadsheet** (বা আগের কোনো শিট)
+2. **File → Import → Upload** → CSV ফাইলটি বেছে নাও
+3. **Import location: Replace current sheet** → **Import data** চাপো
+4. ব্যাস — ইউজার তালিকা শিটে চলে আসবে। নতুন ইউজার এলে আবার CSV ডাউনলোড করে একইভাবে Import করো (Replace করলে পুরোনো তালিকা নতুন তালিকা দিয়ে বদলে যাবে)।
+
+> 🔒 **পাসওয়ার্ড কখনো এক্সপোর্ট হয় না — কখনোই না।** CSV-তে, Google Sheets-এ বা অন্য কোনো ফাইলে পাসওয়ার্ড থাকে না। পাসওয়ার্ড শুধু Firebase Auth-এ হ্যাশ করা অবস্থায় থাকে, অ্যাডমিনও তা দেখতে পায় না। পাসওয়ার্ড ভুলে গেলে অ্যাডমিন ইউজারের অ্যাকাউন্ট মুছে দিলে একই নামে আবার নতুন করে খোলা যায়।
+>
+> 🔒 **Passwords are NEVER exported — never.** The CSV, the Sheet and every other file contain no passwords. Passwords live only in Firebase Auth (hashed); even the admin cannot see them. If a user forgets their password, the admin deletes the account so the same name can register again.
 
 ## 🔧 সেটআপ / Setup
 
