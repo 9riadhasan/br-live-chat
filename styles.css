@@ -11,7 +11,7 @@
   --pink-bright: #ff5c8a;
   --pink-dark: #a61e4d;
   --pink-soft: #ffd6e5;
-  --grey-bg: #b9b9b9;          /* classic AVACS chat grey */
+  --grey-bg: #b3ab9b;          /* beige from the reference AVACS screenshots */
   --grey-panel: #f4f4f4;
   --grey-bar: #efefef;
   --border: #c6c6c6;
@@ -307,29 +307,35 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 #authView {
   position: fixed; inset: 0; z-index: 200;
   display: flex; justify-content: center; align-items: center;
-  background: rgba(0, 0, 0, .45); padding: 16px;
+  /* No dark dim: the beige chat stays fully visible behind the popup,
+     exactly like the reference screenshots. Clicks outside the card
+     reach the chat (pointer-events none on the overlay itself). */
+  background: transparent; padding: 16px; pointer-events: none;
 }
 #authView[hidden] { display: none; }
 .auth-card {
-  background: linear-gradient(#ffffff, #ededed);
-  border: 1px solid #c9c9c9; border-radius: 26px;
-  box-shadow: 0 14px 44px rgba(0, 0, 0, .45), inset 0 1px 0 #fff;
-  padding: 22px 22px 20px; width: 100%; max-width: 400px;
-  position: relative;
+  background: linear-gradient(#ededed, #d6d6d6);
+  border: 1px solid #b3b3b3; border-radius: 22px;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .8);
+  padding: 0 16px 16px; width: 100%; max-width: 400px;
+  position: relative; pointer-events: auto;
 }
 .auth-card.compact { max-width: 390px; }
+/* The login popup is narrow like the reference; the register /
+   profile-setup forms keep the wider card. */
+.auth-card.compact:has(#connectForm:not([hidden])) { max-width: 300px; }
 .auth-card h1 {
   text-align: center; color: var(--pink); margin-bottom: 6px;
   font-size: 28px; display: flex; align-items: center; justify-content: center; gap: 10px;
 }
-/* Glossy lavender title bar ("Registration") + grey glossy X circle,
-   exactly like the classic AVACS popup in the reference screenshots. */
+/* Glossy lavender title pill ("Registration") overlapping the top edge
+   of the card, exactly like the classic AVACS popup in the reference. */
 .auth-titlebar {
-  background: linear-gradient(#b3adf2, #8d85e6);
-  color: #fff; font-size: 20px; font-weight: 800;
-  padding: 9px 18px; border-radius: 16px; margin-bottom: 14px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 2px 5px rgba(0, 0, 0, .2);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+  background: linear-gradient(#d2d2fb 0%, #b0b0f6 40%, #8a8af2 100%);
+  color: #fff; font-size: 20px; font-weight: 800; text-align: center;
+  padding: 8px 16px; border-radius: 24px; margin: -18px 4px 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 4px rgba(0, 0, 0, .12), 0 3px 6px rgba(0, 0, 0, .25);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
 }
 .auth-close {
   position: absolute; top: -14px; right: -12px; z-index: 3;
@@ -342,15 +348,16 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .auth-close:hover { filter: brightness(1.06); }
 /* Silver glossy pill buttons (Change / Enter / Yes / No / To correct) */
 .pill-btn {
-  flex: 1; padding: 11px 10px; border: 1px solid #a9a9a9; border-radius: 24px;
+  flex: 1; padding: 12px 10px; border: 1px solid #a9a9a9; border-radius: 26px;
   background: radial-gradient(circle at 50% 28%, #ffffff 0%, #efefef 45%, #d4d4d4 75%, #bcbcbc 100%);
-  color: #222; font-size: 16px; font-weight: 800;
+  color: #222; font-size: 17px; font-weight: 800;
   box-shadow: inset 0 2px 2px #fff, inset 0 -3px 5px rgba(0, 0, 0, .15), 0 2px 5px rgba(0, 0, 0, .3);
 }
 .pill-btn:hover { filter: brightness(1.05); }
 .pill-btn:active { transform: translateY(1px); }
 .pill-btn:disabled { opacity: .6; cursor: wait; }
-.auth-btn-row { display: flex; gap: 10px; margin-top: 6px; }
+/* Buttons hang half below the card's bottom edge, like the reference. */
+.auth-btn-row { display: flex; gap: 10px; margin: 6px -4px 0; transform: translateY(14px); }
 .tagline { text-align: center; color: var(--muted); margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
 .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
 .tab {
@@ -364,14 +371,30 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .auth-form label.check { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
 .auth-form label.check input { width: auto; accent-color: var(--pink); }
 .auth-form input[type="color"] { padding: 3px; height: 42px; cursor: pointer; }
-/* "Your nick" / "Password" — bold labels, silver glossy pill inputs */
-#connectForm label { font-size: 15px; font-weight: 700; color: #222; }
+/* "Your nick" / "Password" — the label itself is a pill (like the
+   reference): lavender when it is the active field, silver otherwise.
+   The label overlaps the top edge of the input pill below it. */
+.field { display: flex; flex-direction: column; margin-bottom: 12px; }
+.pill-label {
+  display: block; padding: 7px 16px; border-radius: 20px;
+  font-size: 17px; font-weight: 800; color: #222;
+  background: linear-gradient(#ffffff 0%, #efefef 55%, #d9d9d9 100%);
+  border: 1px solid #b9b9b9;
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 3px rgba(0, 0, 0, .1), 0 2px 4px rgba(0, 0, 0, .2);
+  margin-bottom: -9px; position: relative; z-index: 1;
+}
+.pill-label.lav, .field:focus-within .pill-label {
+  background: linear-gradient(#cfcffb 0%, #a8a8f5 55%, #8383f1 100%);
+  color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); border-color: #7a7ae0;
+}
 #connectForm input[type="text"], #connectForm input[type="password"] {
   border-radius: 22px;
-  background: linear-gradient(#ffffff, #e9e9e9);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .18);
-  border: 1px solid #c4c4c4; padding: 11px 16px;
+  background: linear-gradient(#ffffff 0%, #f4f4f4 50%, #e3e3e3 100%);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .2), 0 1px 0 rgba(255, 255, 255, .7);
+  border: 1px solid #b5b5b5; padding: 13px 16px;
+  font-size: 16px; font-weight: 700; color: #222;
 }
+#connectForm label.check { justify-content: center; font-size: 12px; font-weight: 500; color: #777; margin: 2px 0 0; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .row2 label { display: flex; flex-direction: column; gap: 4px; }
 .connect-btn {
@@ -397,33 +420,46 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 
 /* ---------- Modals ---------- */
 .modal-backdrop {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, .55); z-index: 300;
+  position: fixed; inset: 0; background: transparent; z-index: 300;
   display: flex; justify-content: center; align-items: center; padding: 16px;
+  /* No dark dim here either: popups float over the live beige chat,
+     like the reference. Clicks outside a popup reach the chat. */
+  pointer-events: none;
 }
 /* z-index 300 sits ABOVE the auth overlay (200), so the "New user?" and
    "Invalid password" popups appear above the login popup. */
 .modal {
-  background: linear-gradient(#ffffff, #efefef);
-  border: 1px solid #c9c9c9; border-radius: 22px;
-  padding: 24px 22px; width: 100%; max-width: 420px;
-  position: relative; box-shadow: 0 14px 44px rgba(0, 0, 0, .45), inset 0 1px 0 #fff;
-  max-height: 90vh; overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #b9b9b9; border-radius: 24px;
+  padding: 0 20px 20px; width: 100%; max-width: 380px;
+  position: relative; box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 1px 0 #fff;
+  max-height: 90vh; overflow-y: auto; pointer-events: auto;
 }
 .modal.wide { max-width: 560px; }
 .modal-close {
-  position: absolute; top: 10px; right: 12px; border: none; background: #f0f0f0;
-  font-size: 16px; width: 30px; height: 30px; border-radius: 50%; color: #666; line-height: 1;
+  position: absolute; top: -14px; right: -10px; z-index: 3;
+  border: 1px solid #9a9a9a;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e6e6e6 50%, #c2c2c2 100%);
+  font-size: 16px; width: 34px; height: 34px; border-radius: 50%; color: #333; line-height: 1;
+  box-shadow: inset 0 2px 2px #fff, 0 2px 6px rgba(0, 0, 0, .4); cursor: pointer;
 }
-.modal-close:hover { background: #e2e2e2; color: #000; }
+.modal-close:hover { filter: brightness(1.06); }
 .modal h3 {
-  margin: -24px -22px 14px; padding: 12px 22px;
-  background: linear-gradient(#b3adf2, #8d85e6); color: #fff;
-  font-size: 19px; font-weight: 800; border-radius: 21px 21px 0 0;
-  display: flex; align-items: center; gap: 8px;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .25);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6);
+  margin: -18px 8px 14px; padding: 9px 16px;
+  background: linear-gradient(#d2d2fb 0%, #b0b0f6 40%, #8a8af2 100%); color: #fff;
+  font-size: 19px; font-weight: 800; border-radius: 22px; text-align: center;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 3px 6px rgba(0, 0, 0, .25);
 }
 .modal h3 .h-ic { color: #fff; }
+/* "New user?" / "Invalid password": centered bold text like the
+   reference, buttons hanging half below the modal's bottom edge. */
+.modal.center p { text-align: center; font-weight: 700; font-size: 16px; line-height: 1.55; color: #222; }
+.modal.center p.muted { font-weight: 500; font-size: 14px; color: #777; }
+.modal.center .modal-actions { margin: 16px -4px -30px; }
+/* Profile modal: the nickname keeps its own colour on a plain heading. */
+#profileModal h3 { background: none; box-shadow: none; text-shadow: none; margin: 0 0 12px; padding: 0; border-radius: 0; }
 .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .avatar-lg {
   width: 88px; height: 88px; border-radius: 50%; object-fit: cover;
@@ -483,8 +519,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #logoutBtn { padding: 4px 8px; font-size: 12px; }
   #authView { padding: 16px 12px; }
   .auth-card { width: min(360px, 92vw); }
-  .auth-card { padding: 22px 18px; }
-  .auth-card h1 { font-size: 24px; }
+  .auth-card { padding: 0 14px 14px; }
   .chat-log { font-size: 15px; }
   .composer { padding: 8px; gap: 5px; }
   .composer .primary-btn { padding: 9px 13px; font-size: 14px; }
