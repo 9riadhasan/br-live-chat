@@ -77,20 +77,30 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   background: linear-gradient(#ff8fb3, #ff5c8a);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.toolbar { display: flex; gap: 8px; flex: 1; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.toolbar { display: flex; gap: 8px; flex: 1; overflow-x: auto; scrollbar-width: none; padding: 2px 0; position: relative; }
 .toolbar::-webkit-scrollbar { display: none; }
 
-/* Glossy white round icon buttons, exactly like the AVACS toolbar */
+/* Strong 3D glass balls, like AVACS's shiny toolbar: a bright white
+   highlight at the top (glass-dome sheen across the top half), a darker
+   rim at the bottom, and a clear drop shadow under each button.
+   Same size as AVACS — the shine is the fix, not the size. */
 .tool-btn {
   display: flex; align-items: center; justify-content: center;
   width: 48px; height: 48px; flex: none;
-  border: 1px solid #8f8f8f; border-radius: 50%;
-  background: radial-gradient(circle at 35% 28%, #ffffff 0%, #f2f2f2 42%, #cfcfcf 72%, #a8a8a8 100%);
+  border: 1px solid #7d7d7d; border-radius: 50%;
+  background:
+    radial-gradient(ellipse 62% 42% at 50% 9%, rgba(255, 255, 255, .98) 0%, rgba(255, 255, 255, .55) 45%, rgba(255, 255, 255, 0) 72%),
+    radial-gradient(circle at 50% 32%, #ffffff 0%, #f4f4f4 38%, #d6d6d6 68%, #9d9d9d 100%);
   color: #2b6cb0; position: relative;
-  box-shadow: inset 0 2px 2px #fff, inset 0 -3px 6px rgba(0, 0, 0, .18), 0 2px 5px rgba(0, 0, 0, .5);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, .95),
+    inset 0 -5px 9px rgba(0, 0, 0, .30),
+    inset 0 0 0 1px rgba(255, 255, 255, .35),
+    0 3px 7px rgba(0, 0, 0, .55),
+    0 1px 2px rgba(0, 0, 0, .45);
   transition: transform .1s ease, box-shadow .1s ease;
 }
-.tool-btn .ic { width: 26px; height: 26px; }
+.tool-btn .ic { width: 26px; height: 26px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
 .tool-btn:hover { transform: translateY(-2px); }
 .tool-btn:active { transform: translateY(0); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .25); }
 /* each icon gets its own classic colour */
@@ -104,10 +114,17 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .tool-btn[data-view="settings"] { color: #0b7285; }
 .tool-btn[data-view="help"] { color: #e8590c; }
 .tool-btn.active {
-  background: radial-gradient(circle at 35% 28%, #ffe3ee 0%, #ff8fb3 45%, var(--pink) 75%, var(--pink-dark) 100%);
+  background:
+    radial-gradient(ellipse 62% 42% at 50% 9%, rgba(255, 255, 255, .85) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(circle at 35% 28%, #ffe3ee 0%, #ff8fb3 45%, var(--pink) 75%, var(--pink-dark) 100%);
   color: #fff; border-color: var(--pink-dark);
   box-shadow: inset 0 2px 2px rgba(255, 255, 255, .7), inset 0 -3px 6px rgba(0, 0, 0, .25), 0 2px 6px rgba(0, 0, 0, .5);
 }
+/* The admin shield lives in the header bar now (next to the avatar),
+   not in the toolbar row — smaller than the toolbar balls so the
+   header row stays 60px tall. */
+.me .tool-btn { flex: none; width: 40px; height: 40px; }
+.me .tool-btn .ic { width: 22px; height: 22px; }
 /* keep the text label for screen readers, show it as a tooltip bubble on hover */
 .tool-btn span {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -234,18 +251,33 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .chat-head strong { font-size: 16px; }
 .chat-head-actions { display: flex; gap: 6px; align-items: center; }
-/* Live online male/female counts: BIG badges at the top-right corner
-   of the header bar, like the reference's blue "8" / pink "4" pills.
-   The pink badge overlaps the blue one's right edge, as in the reference. */
-.mf-badges { display: flex; align-items: center; flex: none; }
+/* Live online male/female counts: BIG badges at the far right end of
+   the toolbar row, exactly like the reference's blue "8" / pink "4" —
+   a blue circle with the pink pill overlapping its lower right.
+   On desktop they sit right after the Help button (overlapping its
+   right edge); on phones they float over the toolbar's right corner
+   (see the ≤900px rule). pointer-events: none so they never block
+   tapping the Help button underneath. */
+.mf-badges { display: flex; align-items: flex-start; flex: none; align-self: center; margin-left: -14px; pointer-events: none; position: relative; z-index: 5; }
 .mf-badge {
-  min-width: 46px; height: 30px; padding: 2px 10px; border-radius: 16px;
-  color: #fff; font-weight: 800; font-size: 18px; line-height: 26px; text-align: center;
-  border: 1px solid rgba(255, 255, 255, .35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), inset 0 -2px 3px rgba(0, 0, 0, .18), 0 2px 5px rgba(0, 0, 0, .45);
+  color: #fff; font-weight: 800; text-align: center;
+  border: 1px solid rgba(255, 255, 255, .4);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, .6),
+    inset 0 -3px 5px rgba(0, 0, 0, .22),
+    0 2px 6px rgba(0, 0, 0, .5);
 }
-.mf-male { background: linear-gradient(#6ec1f0, #1f8ae0 55%, #1573c2); }
-.mf-female { background: linear-gradient(#ff9ec4, #f0568f 55%, #d6336c); margin-left: -8px; position: relative; z-index: 1; }
+.mf-male {
+  width: 42px; height: 42px; border-radius: 50%;
+  font-size: 20px; line-height: 40px;
+  background: radial-gradient(circle at 35% 28%, #8fd0f7 0%, #3aa5e8 45%, #1f8ae0 70%, #1573c2 100%);
+}
+.mf-female {
+  min-width: 50px; height: 32px; padding: 0 10px; border-radius: 16px;
+  font-size: 19px; line-height: 30px;
+  background: radial-gradient(circle at 35% 28%, #ffb1cd 0%, #f0568f 55%, #d6336c 100%);
+  margin-left: -12px; margin-top: 14px; position: relative; z-index: 1;
+}
 /* Own profile card in the Profile panel + its inbox entry. */
 .my-profile { text-align: center; padding: 6px 0 2px; }
 .my-profile h3 { margin: 6px 0 2px; font-size: 19px; }
@@ -535,12 +567,16 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .logo { font-size: 18px; }
   #topbar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
   /* The toolbar gets its own full-width row and the buttons grow/shrink
-     to fill it, so ALL 8 buttons + the admin shield always fit in one
-     row with no cutoff and no horizontal scroll — at 360px, 320px and
-     wider alike (the reference fits all 8 the same way). */
+     to fill it, so ALL 8 buttons always fit in one row with no cutoff
+     and no horizontal scroll — at 360px, 320px and wider alike (the
+     reference fits all 8 the same way). The admin shield is in the
+     header bar now, so it is not part of this row. */
   .toolbar { order: 3; flex-basis: 100%; justify-content: center; gap: 4px; overflow-x: visible; }
-  .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: auto; aspect-ratio: 1; max-width: 52px; }
-  .tool-btn .ic { width: 58%; height: auto; }
+  .toolbar .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: auto; aspect-ratio: 1; max-width: 52px; }
+  .toolbar .tool-btn .ic { width: 58%; height: auto; }
+  /* The M/F badges float over the toolbar's right corner here (out of
+     the flex flow, so the 8 buttons still fill the whole row). */
+  .mf-badges { position: absolute; right: 0; top: -6px; margin-left: 0; }
   .me #meName { display: none; }
   .chat-log { font-size: 15px; padding: 10px 12px; }
 }
@@ -554,6 +590,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #topbar { gap: 8px; }
   .logo { font-size: 17px; }
   .me img { width: 30px; height: 30px; }
+  .me .tool-btn { width: 36px; height: 36px; }
+  .me .tool-btn .ic { width: 20px; height: 20px; }
   .me .brid { display: none; }
   #logoutBtn { padding: 4px 8px; font-size: 12px; }
   #authView { padding: 16px 12px; }
@@ -566,9 +604,9 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .modal { padding: 20px 16px; }
   .dm-log { height: 280px; }
 }
-/* Very narrow phones: shrink the header badges so logo + badges +
-   avatar + logout still fit on one row. */
+/* Very narrow phones: shrink the count badges a little. */
 @media (max-width: 480px) {
   #topbar { padding: 6px 8px; }
-  .mf-badge { min-width: 40px; height: 26px; font-size: 15px; line-height: 22px; }
+  .mf-male { width: 36px; height: 36px; font-size: 17px; line-height: 34px; }
+  .mf-female { min-width: 44px; height: 28px; font-size: 16px; line-height: 26px; margin-top: 12px; }
 }
