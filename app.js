@@ -107,6 +107,7 @@ function showView(name) {
   if (name === "admin") renderAdmin();
   if (name === "leaderboard") renderLeaderboard();
   if (name === "messages") renderDmList();
+  if (name === "profile") renderProfilePanel();
 }
 
 /* On phones the right panel is a drawer over the chat. It has no
@@ -252,7 +253,7 @@ async function register(nickname, password) {
     const { userId, brId } = await assignBrId();
     const profile = {
       uid, userId, brId, nickname, email,
-      gender: "male", country: "Bangladesh", color: "#d6336c", bio: "",
+      gender: "", country: "Bangladesh", color: "#d6336c", bio: "",
       avatarUrl: "", status: "online", role: "user",
       banned: false, suspendedUntil: null,
       online: true, lastSeen: serverTimestamp(),
@@ -351,6 +352,7 @@ function subscribeLive() {
   subscribeRooms();
   subscribeUsers();
   subscribeAnnouncements();
+  subscribeDmBadge();
 }
 
 // Enter the main app after a successful login / registration.
@@ -900,6 +902,12 @@ function renderUserLists() {
   $("onlineCount").textContent = online.length;
   $("onlineList").innerHTML = online.map(userRow).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("allUsersList").innerHTML = all.filter(u => u.uid !== state.user?.uid).map(userRow).join("");
+  // Live online male/female counts in the room header (totals, including
+  // yourself — like the reference's blue/pink pills). Gender "" or
+  // "other" is counted in neither.
+  const onlineAll = all.filter(u => u.online);
+  $("maleCount").textContent = onlineAll.filter(u => u.gender === "male").length;
+  $("femaleCount").textContent = onlineAll.filter(u => u.gender === "female").length;
   bindUserRows($("onlineList")); bindUserRows($("allUsersList"));
   renderFriendList();
 }
@@ -1016,6 +1024,7 @@ async function openDm(peer) {
         updateDoc(doc(db, "privateChats", chatId, "messages", d.id), { read: true }).catch(() => {});
       }
     });
+    updateMsgBadge();
   });
 }
 async function sendDm() {
@@ -1044,6 +1053,47 @@ async function renderDmList() {
   }).join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
   bindUserRows($("dmList"));
   $("dmList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openDm(state.usersById[el.dataset.uid])));
+}
+
+/* ---------- Own profile panel + unread DM badge ---------- */
+function renderProfilePanel() {
+  const p = state.profile;
+  if (!p) return;
+  $("myAvatar").src = avatarOf(p);
+  $("myName").textContent = p.nickname;
+  $("myName").style.color = colorOf(p);
+  $("myBrId").textContent = p.brId + (p.role === "admin" ? " • অ্যাডমিন" : "");
+  $("myBio").textContent = p.bio || "";
+  $("myMeta").textContent = `${p.gender === "female" ? "মেয়ে" : p.gender === "male" ? "ছেলে" : "লিঙ্গ দেওয়া হয়নি"} • ${p.country || ""} • যোগ দিয়েছে ${fmtDate(p.createdAt)} • মেসেজ: ${p.messageCount || 0}`;
+  updateMsgBadge();
+}
+$("editProfileBtn").addEventListener("click", () => { showView("settings"); showPanel(); });
+$("inboxBtn").addEventListener("click", () => { showView("messages"); showPanel(); });
+
+// Unread private messages: count unread (read == false) messages sent
+// by others across all my private chats. Shown on the Profile toolbar
+// button and on the inbox entry inside the Profile panel.
+async function updateMsgBadge() {
+  const badge = $("msgBadge"), inboxBadge = $("inboxBadge");
+  if (!state.user) { badge.hidden = true; if (inboxBadge) inboxBadge.hidden = true; return; }
+  try {
+    const snap = await getDocs(query(collection(db, "privateChats"), where("members", "array-contains", state.user.uid)));
+    let total = 0;
+    for (const d of snap.docs) {
+      const ms = await getDocs(query(collection(db, "privateChats", d.id, "messages"), where("read", "==", false), limit(50)));
+      total += ms.docs.filter(m => m.data().senderId !== state.user.uid).length;
+    }
+    const label = total > 99 ? "99+" : String(total);
+    badge.hidden = total === 0; badge.textContent = label;
+    if (inboxBadge) { inboxBadge.hidden = total === 0; inboxBadge.textContent = label; }
+  } catch (_) { /* badge is best-effort; never break the app */ }
+}
+// Live badge: recompute whenever my private-chat list changes.
+function subscribeDmBadge() {
+  if (!state.user || state.dmBadgeSub) return;
+  state.dmBadgeSub = true;
+  onSnapshot(query(collection(db, "privateChats"), where("members", "array-contains", state.user.uid)), () => updateMsgBadge(), () => {});
+  updateMsgBadge();
 }
 
 /* ============================================================
@@ -1372,8 +1422,8 @@ async function renderAdmin() {
    ============================================================ */
 document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
   // Guests keep the public views (community/rooms/search/leaderboard/help);
-  // messages, settings and admin need an account.
-  if (state.guest && ["messages", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
+  // profile, settings and admin need an account.
+  if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
   if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("শুধু অ্যাডমিনের জন্য।");
   // On phones the panel is a drawer: tapping the open view's button again closes it.
   if (window.innerWidth <= 900 && btn.classList.contains("active") && !$("panel").hasAttribute("hidden-panel")) {
