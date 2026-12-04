@@ -107,6 +107,18 @@ function showView(name) {
   if (name === "messages") renderDmList();
 }
 
+/* On phones the right panel is a drawer over the chat. It has no
+   built-in close — these helpers hide/show it, and the toolbar
+   toggles it (see the tool-btn handler below). */
+function hidePanel() {
+  $("panel").setAttribute("hidden-panel", "");
+  document.querySelectorAll(".tool-btn").forEach(b => b.classList.remove("active"));
+}
+function showPanel() {
+  $("panel").removeAttribute("hidden-panel");
+}
+$("panelClose").addEventListener("click", hidePanel);
+
 /* ---------- Modals ---------- */
 function openModal(id) {
   $("modalBackdrop").hidden = false;
@@ -331,6 +343,9 @@ async function enterApp() {
   subscribeAnnouncements();
   await joinRoom(state.currentRoomId, true);
   showView("community");
+  // On phones the panel is a drawer over the chat — start with the chat
+  // visible; the user opens panels from the toolbar when needed.
+  if (window.innerWidth <= 900) hidePanel();
 }
 
 /* ---------- Auth form wiring: classic AVACS CONNECT ---------- */
@@ -597,6 +612,8 @@ async function joinRoom(roomId, initial = false) {
   // Clear the log now so messages from the previous room never show
   // in the new room while its snapshot loads.
   $("chatLog").innerHTML = "";
+  // On phones, close the drawers so the chat itself is visible.
+  if (window.innerWidth <= 900) { hidePanel(); $("sidebar").classList.remove("open"); }
   const prevId = state.lastRoomId;
   state.currentRoomId = roomId;
   state.currentRoom = room;
@@ -967,7 +984,7 @@ function subscribeAnnouncements() {
     $("announceBar").hidden = false;
   });
 }
-$("announceBtn").addEventListener("click", () => { showView("admin"); $("adminAnnounceText").focus(); });
+$("announceBtn").addEventListener("click", () => { showView("admin"); showPanel(); $("adminAnnounceText").focus(); });
 $("adminAnnounceForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   await addDoc(collection(db, "announcements"), {
@@ -1264,7 +1281,13 @@ async function renderAdmin() {
    ============================================================ */
 document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
   if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("শুধু অ্যাডমিনের জন্য।");
+  // On phones the panel is a drawer: tapping the open view's button again closes it.
+  if (window.innerWidth <= 900 && btn.classList.contains("active") && !$("panel").hasAttribute("hidden-panel")) {
+    hidePanel();
+    return;
+  }
   showView(btn.dataset.view);
+  showPanel();
 }));
 
 /* ---------- First-run hint ---------- */
