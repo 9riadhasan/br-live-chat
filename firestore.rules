@@ -139,10 +139,10 @@ service cloud.firestore {
 
     // ---- Counters (BR-ID sequence) ----
     // Readable so the registration transaction can read the counter;
-    // only ever increases by exactly 1, starting at 1001.
+    // only ever increases by exactly 1, starting at 1.
     match /meta/counters {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.userCount == 1001;
+      allow create: if isSignedIn() && request.resource.data.userCount == 1;
       allow update: if isSignedIn()
         && request.resource.data.userCount == resource.data.userCount + 1;
       allow delete: if false;
