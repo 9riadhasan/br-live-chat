@@ -356,8 +356,12 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .pill-btn:hover { filter: brightness(1.05); }
 .pill-btn:active { transform: translateY(1px); }
 .pill-btn:disabled { opacity: .6; cursor: wait; }
-/* Buttons hang half below the card's bottom edge, like the reference. */
-.auth-btn-row { display: flex; gap: 10px; margin: 6px -4px 0; transform: translateY(14px); }
+/* Buttons hang half below the card's bottom edge, like the reference.
+   (Negative margin shrinks the form so the card's edge rises above the
+   buttons; the message lines below get extra top margin so they clear
+   the buttons when one is shown.) */
+.auth-btn-row { display: flex; gap: 10px; margin: 6px -4px -34px; }
+#authError, #authInfo, #authLoading { margin-top: 38px; }
 .tagline { text-align: center; color: var(--muted); margin-bottom: 20px; font-size: 14px; line-height: 1.6; }
 .tabs { display: flex; gap: 6px; margin-bottom: 16px; }
 .tab {
@@ -454,7 +458,11 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .modal h3 .h-ic { color: #fff; }
 /* "New user?" / "Invalid password": centered bold text like the
-   reference, buttons hanging half below the modal's bottom edge. */
+   reference, buttons hanging half below the modal's bottom edge.
+   overflow visible so the overlapping title pill never makes a
+   scrollbar on these small popups. */
+.modal.center { overflow: visible; }
+.modal.center h3 { font-size: 18px; line-height: 1.35; }
 .modal.center p { text-align: center; font-weight: 700; font-size: 16px; line-height: 1.55; color: #222; }
 .modal.center p.muted { font-weight: 500; font-size: 14px; color: #777; }
 .modal.center .modal-actions { margin: 16px -4px -30px; }
