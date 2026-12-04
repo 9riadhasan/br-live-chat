@@ -189,7 +189,7 @@ async function register(nickname, password) {
     };
     await setDoc(doc(db, "users", uid), profile);
     // 4. Claim the name (rules reject the write if the name was just taken).
-    await setDoc(doc(db, "usernames", key), { uid, nickname, email, createdAt: serverTimestamp() });
+    await setDoc(doc(db, "usernames", key), { uid, nickname, username: key, email, createdAt: serverTimestamp() });
     await updateProfile(cred.user, { displayName: nickname });
     // 5. First ever account becomes admin (one-time claim in meta/adminClaim).
     await claimAdminIfFirst(uid);
