@@ -69,7 +69,9 @@ const state = {
   pendingLockedRoom: null,
   lbPeriod: "week",
   adminUsers: [],       // users list cached by renderAdmin()
-  adminUserFilter: ""   // admin panel user search text
+  adminUserFilter: "",  // admin panel user search text
+  guest: false,         // watching the chat without logging in
+  liveSubs: false       // rooms/users/announcements subscribed once per page session
 };
 
 /* ---------- Small helpers ---------- */
@@ -132,6 +134,24 @@ function closeModals() {
 $("modalBackdrop").addEventListener("click", (e) => {
   if (e.target === $("modalBackdrop") || e.target.closest("[data-close]")) closeModals();
 });
+
+/* ---------- Guest mode: the login form is a popup over the live chat ----------
+   Guests watch the public chat without logging in (classic AVACS).
+   The auth overlay (#authView) floats above the app; closing it with
+   the X leaves the guest in the chat. Anything that needs an account
+   (send, DM, friend, report, create room, locked rooms, private views)
+   calls requireLogin(), which reopens the overlay. */
+function openAuthOverlay() {
+  showAuthForm("connectForm");
+  $("authView").hidden = false;
+}
+function closeAuthOverlay() { $("authView").hidden = true; }
+function requireLogin() {
+  if (state.user && !state.guest) return false;
+  openAuthOverlay();
+  toast("লগইন করে মেসেজ পাঠাও।");
+  return true;
+}
 
 /* ============================================================
    AUTH + PROFILES
@@ -304,10 +324,7 @@ document.addEventListener("visibilitychange", () => setOnline(!document.hidden))
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
-  if (!user) {
-    $("authView").hidden = false; $("appView").hidden = true; $("meBox").hidden = true;
-    return;
-  }
+  if (!user) { await enterGuestMode(); return; }
   // Right after registration the profile-setup screen runs first.
   // The profile doc is only created by register() AFTER this listener
   // fires — so a missing profile here is EXPECTED, not an error.
@@ -325,27 +342,60 @@ onAuthStateChanged(auth, async (user) => {
   await enterApp();
 });
 
+// The three public live subscriptions (rooms, users, announcements)
+// are shared by logged-in users and guests. They are attached ONCE
+// per page session — logging out and back in must never double-subscribe.
+function subscribeLive() {
+  if (state.liveSubs) return;
+  state.liveSubs = true;
+  subscribeRooms();
+  subscribeUsers();
+  subscribeAnnouncements();
+}
+
 // Enter the main app after a successful login / registration.
 async function enterApp() {
-  $("authView").hidden = true; $("appView").hidden = false; $("meBox").hidden = false;
+  state.guest = false;
+  closeAuthOverlay();
+  $("appView").hidden = false; $("meBox").hidden = false; $("loginBtn").hidden = true;
   $("meAvatar").src = avatarOf(state.profile);
   $("meName").textContent = state.profile.nickname;
   $("meName").style.color = colorOf(state.profile);
   $("meBrId").textContent = state.profile.brId;
   $("adminToolBtn").hidden = state.profile.role !== "admin";
   $("announceBtn").hidden = state.profile.role !== "admin";
+  $("msgInput").readOnly = false;
+  $("msgInput").placeholder = "মেসেজ লেখো...";
   setOnline(true);
   fillProfileForm();
   await seedBuiltinRooms();
-  subscribeRooms();
-  subscribeUsers();
+  subscribeLive();
   subscribeFriendRequests();
-  subscribeAnnouncements();
   await joinRoom(state.currentRoomId, true);
   showView("community");
   // On phones the panel is a drawer over the chat — start with the chat
   // visible; the user opens panels from the toolbar when needed.
   if (window.innerWidth <= 900) hidePanel();
+}
+
+// Guest mode: watch the public chat without logging in (classic AVACS).
+// The login popup stays open over the chat; closing it with the X
+// leaves the guest watching. No profile, no presence, no friends.
+// Guests always start in the Lobby (never in a locked room left over
+// from a previous signed-in session).
+async function enterGuestMode() {
+  state.guest = true; state.user = null; state.profile = null;
+  $("appView").hidden = false; $("meBox").hidden = true; $("loginBtn").hidden = false;
+  $("adminToolBtn").hidden = true; $("announceBtn").hidden = true;
+  $("friendList").innerHTML = "<li>লগইন করে বন্ধু দেখো।</li>";
+  $("friendReqList").innerHTML = "";
+  $("msgInput").readOnly = true;
+  $("msgInput").placeholder = "লগইন করে মেসেজ পাঠাও";
+  subscribeLive();
+  await joinRoom("lobby", true);
+  showView("community");
+  if (window.innerWidth <= 900) hidePanel();
+  openAuthOverlay();
 }
 
 /* ---------- Auth form wiring: classic AVACS CONNECT ---------- */
@@ -355,6 +405,9 @@ state.pendingConnect = null;   // { nickname, password } waiting on the confirm
 
 function showAuthForm(id) {
   ["connectForm", "registerForm", "profileSetupForm"].forEach(f => $(f).hidden = f !== id);
+  // The X closes the login popup (guest mode) — but never during
+  // registration or profile setup, where closing would strand the account.
+  $("authClose").hidden = id !== "connectForm";
   hideAuthMsg(); setAuthLoading(null);
 }
 function showAuthError(msg) { $("authError").textContent = msg; $("authError").hidden = false; }
@@ -365,6 +418,19 @@ function setAuthLoading(text) {
   if (text) $("authLoadingText").textContent = text;
   $("connectBtn").disabled = !!text; $("registerBtn").disabled = !!text;
 }
+
+// Login popup controls: X closes to guest mode, Login reopens it,
+// Change clears the form so another nick can be typed.
+$("authClose").addEventListener("click", closeAuthOverlay);
+$("loginBtn").addEventListener("click", () => openAuthOverlay());
+$("changeNickBtn").addEventListener("click", () => {
+  $("connectNickname").value = ""; $("connectPassword").value = "";
+  $("connectNickname").focus();
+});
+
+// No email here, so a forgotten password is recovered with admin help
+// (the admin deletes the account so the same name can register again).
+const FORGOT_PW_INFO = "পাসওয়ার্ড ভুলে গেলে অ্যাডমিনের সাথে যোগাযোগ করো। অ্যাডমিন তোমার অ্যাকাউন্ট মুছে দিলে একই নামে আবার নতুন করে খুলতে পারবে।";
 
 // CONNECT: registered nickname -> sign in; new nickname -> AVACS confirm.
 $("connectForm").addEventListener("submit", async (e) => {
@@ -382,6 +448,7 @@ $("connectForm").addEventListener("submit", async (e) => {
       // Not registered — ask before creating (classic AVACS behavior).
       state.pendingConnect = { nickname, password };
       setAuthLoading(null);
+      $("confirmNick").textContent = nickname;
       openModal("confirmModal");
       return;
     }
@@ -389,6 +456,12 @@ $("connectForm").addEventListener("submit", async (e) => {
     // onAuthStateChanged enters the app (profile + chats restored).
   } catch (err) {
     setAuthLoading(null);
+    // Wrong password for a known nick → the AVACS "Invalid password" popup.
+    if (err && (err.code === "auth/wrong-password" || err.code === "auth/invalid-credential")) {
+      $("invalidPwNick").textContent = nickname;
+      openModal("invalidPwModal");
+      return;
+    }
     showAuthError("লগইন হয়নি: " + friendlyAuthError(err));
   }
 });
@@ -402,8 +475,15 @@ $("confirmYes").addEventListener("click", () => {
 });
 $("confirmNo").addEventListener("click", () => { closeModals(); showAuthForm("connectForm"); });
 $("backToLogin").addEventListener("click", () => showAuthForm("connectForm"));
-$("forgotPwLink").addEventListener("click", () => {
-  showAuthInfo("পাসওয়ার্ড ভুলে গেলে অ্যাডমিনের সাথে যোগাযোগ করো। অ্যাডমিন তোমার অ্যাকাউন্ট মুছে দিলে একই নামে আবার নতুন করে খুলতে পারবে।");
+$("forgotPwLink").addEventListener("click", () => showAuthInfo(FORGOT_PW_INFO));
+$("invalidPwCorrect").addEventListener("click", () => {
+  closeModals();
+  $("connectPassword").value = "";
+  $("connectPassword").focus();
+});
+$("invalidPwForgot").addEventListener("click", () => {
+  closeModals();
+  showAuthInfo(FORGOT_PW_INFO);
 });
 
 // Registration: nickname + password + confirm, then one-time profile setup.
@@ -564,13 +644,15 @@ function subscribeRooms() {
 
 function renderRoomLists() {
   const filter = ($("roomSearch").value || "").toLowerCase();
-  const list = state.rooms.filter(r => !filter || r.name.toLowerCase().includes(filter) || (r.nameBn || "").includes(filter));
+  // Guests see only public rooms — locked rooms stay hidden from them.
+  const visible = state.rooms.filter(r => !(state.guest && r.locked));
+  const list = visible.filter(r => !filter || r.name.toLowerCase().includes(filter) || (r.nameBn || "").includes(filter));
   $("roomList").innerHTML = list.map(r => `
     <li data-room="${r.id}" class="${r.id === state.currentRoomId ? "active" : ""}">
       ${r.locked ? "🔒" : "🏠"} ${esc(r.nameBn || r.name)}
       <span class="count">${r.memberCount || 0}</span>
     </li>`).join("");
-  $("allRoomsList").innerHTML = state.rooms.map(r => `
+  $("allRoomsList").innerHTML = visible.map(r => `
     <li data-room="${r.id}">${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
       <span class="uinfo">${esc(r.category || "")} — ${esc(r.desc || "")}</span></li>`).join("");
   document.querySelectorAll("[data-room]").forEach(el => {
@@ -583,11 +665,15 @@ $("roomSearch").addEventListener("input", renderRoomLists);
 async function tryJoinRoom(roomId) {
   const room = state.rooms.find(r => r.id === roomId);
   if (!room) return;
-  if (room.locked && room.ownerId !== state.user.uid) {
-    state.pendingLockedRoom = room;
-    $("roomPwError").hidden = true; $("roomPwInput").value = "";
-    openModal("roomPwModal");
-    return;
+  if (room.locked) {
+    // Guests cannot enter locked rooms at all (and never see them listed).
+    if (state.guest || !state.user) return requireLogin();
+    if (room.ownerId !== state.user.uid) {
+      state.pendingLockedRoom = room;
+      $("roomPwError").hidden = true; $("roomPwInput").value = "";
+      openModal("roomPwModal");
+      return;
+    }
   }
   await joinRoom(roomId);
 }
@@ -623,9 +709,10 @@ async function joinRoom(roomId, initial = false) {
   renderRoomLists();
 
   // Classic AVACS system line when moving rooms (not on first join).
-  if (!initial && prevId && prevId !== roomId) {
+  // Guests never write: there is no user to attribute the line to.
+  if (!initial && prevId && prevId !== roomId && state.user) {
     await addDoc(collection(db, "messages"), {
-      roomId, type: "system", senderId: state.user.uid,
+      roomId, type: "system", senderId: state.user.uid, roomPublic: !room.locked,
       text: `${state.profile.nickname} [moved to room '${room.nameBn || room.name}']`,
       createdAt: serverTimestamp()
     });
@@ -666,6 +753,7 @@ function renderChatLog(messages) {
 
 /* ---------- Sending messages ---------- */
 async function sendMessage() {
+  if (!state.user || state.guest) return requireLogin();
   const text = $("msgInput").value.trim();
   if (!text) return;
   if (!state.currentRoom) { toast("রুম লোড হচ্ছে, একটু পরে আবার চেষ্টা করো।"); return; }
@@ -679,6 +767,7 @@ async function sendMessage() {
   try {
     await addDoc(collection(db, "messages"), {
       roomId: state.currentRoomId, type: "text", senderId: state.user.uid,
+      roomPublic: !state.currentRoom.locked,
       text, createdAt: serverTimestamp()
     });
   } catch (err) {
@@ -706,7 +795,9 @@ function subscribeTyping(roomId) {
     $("typingBar").textContent = others.length ? others.map(t => t.nickname).join(", ") + " লিখছে..." : "";
   });
 }
+$("msgInput").addEventListener("focus", () => { if (state.guest || !state.user) openAuthOverlay(); });
 $("msgInput").addEventListener("input", () => {
+  if (!state.user) return;
   if (!state.currentRoom) return;
   setDoc(doc(db, "typing", `${state.currentRoomId}_${state.user.uid}`), {
     roomId: state.currentRoomId, uid: state.user.uid,
@@ -721,12 +812,14 @@ async function stopTyping() {
 }
 /* Image upload */
 $("imgInput").addEventListener("change", async (e) => {
+  if (requireLogin()) { e.target.value = ""; return; }
   const file = e.target.files[0]; if (!file || !state.currentRoom) return;
   toast("ছবি আপলোড হচ্ছে...");
   const snap = await uploadBytes(ref(storage, `chat/${state.currentRoomId}/${Date.now()}_${file.name}`), file);
   const url = await getDownloadURL(snap.ref);
   await addDoc(collection(db, "messages"), {
     roomId: state.currentRoomId, type: "image", senderId: state.user.uid,
+    roomPublic: !state.currentRoom.locked,
     text: "", imageUrl: url, createdAt: serverTimestamp()
   });
   e.target.value = "";
@@ -740,10 +833,11 @@ $("emojiPanel").addEventListener("click", (e) => {
 });
 
 /* ---------- Create room ---------- */
-$("createRoomBtn").addEventListener("click", () => openModal("roomModal"));
+$("createRoomBtn").addEventListener("click", () => { if (requireLogin()) return; openModal("roomModal"); });
 $("newRoomLocked").addEventListener("change", (e) => { $("newRoomPwWrap").hidden = !e.target.checked; });
 $("createRoomForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  if (requireLogin()) return;
   const name = $("newRoomName").value.trim();
   const locked = $("newRoomLocked").checked;
   const room = {
@@ -823,9 +917,9 @@ function openProfile(uid) {
   $("pmBrId").textContent = u.brId + (u.role === "admin" ? " • অ্যাডমিন" : "");
   $("pmBio").textContent = u.bio || "";
   $("pmMeta").textContent = `${u.gender === "female" ? "মেয়ে" : u.gender === "male" ? "ছেলে" : "অন্যান্য"} • ${u.country || ""} • যোগ দিয়েছে ${fmtDate(u.createdAt)} • মেসেজ: ${u.messageCount || 0}`;
-  $("pmDmBtn").onclick = () => { closeModals(); openDm(u); };
-  $("pmFriendBtn").onclick = () => sendFriendRequest(u);
-  $("pmReportBtn").onclick = () => reportUser(u);
+  $("pmDmBtn").onclick = () => { if (requireLogin()) return; closeModals(); openDm(u); };
+  $("pmFriendBtn").onclick = () => { if (requireLogin()) return; sendFriendRequest(u); };
+  $("pmReportBtn").onclick = () => { if (requireLogin()) return; reportUser(u); };
   openModal("profileModal");
 }
 
@@ -965,8 +1059,8 @@ document.querySelectorAll(".lb-tab").forEach(btn => btn.addEventListener("click"
 async function renderLeaderboard() {
   const field = state.lbPeriod === "week" ? "weekCount" : state.lbPeriod === "month" ? "monthCount" : "messageCount";
   const snap = await getDocs(query(collection(db, "users"), orderBy(field, "desc"), limit(20)));
-  $("leaderboardList").innerHTML = snap.docs.map((d, i) => {
-    const u = d.data();
+  const users = snap.docs.map(d => d.data()).filter(u => u.nickname); // skip placeholder docs
+  $("leaderboardList").innerHTML = users.map((u, i) => {
     const medal = ["🥇", "🥈", "🥉"][i] || `${i + 1}.`;
     return `<li>${medal} <span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
       <span class="uinfo">${esc(u.brId)}</span><span class="pts">${u[field] || 0} মেসেজ</span></li>`;
@@ -984,7 +1078,7 @@ function subscribeAnnouncements() {
     $("announceBar").hidden = false;
   });
 }
-$("announceBtn").addEventListener("click", () => { showView("admin"); showPanel(); $("adminAnnounceText").focus(); });
+$("announceBtn").addEventListener("click", () => { if (requireLogin()) return; showView("admin"); showPanel(); $("adminAnnounceText").focus(); });
 $("adminAnnounceForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   await addDoc(collection(db, "announcements"), {
@@ -1280,6 +1374,9 @@ async function renderAdmin() {
    TOOLBAR
    ============================================================ */
 document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
+  // Guests keep the public views (community/rooms/search/leaderboard/help);
+  // messages, settings and admin need an account.
+  if (state.guest && ["messages", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
   if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("শুধু অ্যাডমিনের জন্য।");
   // On phones the panel is a drawer: tapping the open view's button again closes it.
   if (window.innerWidth <= 900 && btn.classList.contains("active") && !$("panel").hasAttribute("hidden-panel")) {
