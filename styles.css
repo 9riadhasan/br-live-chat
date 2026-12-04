@@ -11,7 +11,7 @@
   --pink-bright: #ff5c8a;
   --pink-dark: #a61e4d;
   --pink-soft: #ffd6e5;
-  --grey-bg: #b3ab9b;          /* beige from the reference AVACS screenshots */
+  --grey-bg: #b9b9b9;          /* classic grey from the reference AVACS screenshots */
   --grey-panel: #f4f4f4;
   --grey-bar: #efefef;
   --border: #c6c6c6;
@@ -96,9 +96,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* each icon gets its own classic colour */
 .tool-btn[data-view="community"] { color: #2b8a3e; }
 .tool-btn[data-view="rooms"] { color: #b7791f; }
-.tool-btn[data-view="messages"] { color: #495057; }
+.tool-btn[data-view="profile"] { color: #495057; }
 .tool-btn[data-view="search"] { color: #1971c2; }
-.tool-btn[data-view="leaderboard"] { color: #e67700; }
+.tool-btn[data-view="purse"] { color: #2fae4e; }
+.tool-btn[data-view="market"] { color: #e67700; }
 .tool-btn[data-view="admin"] { color: #5f3dc4; }
 .tool-btn[data-view="settings"] { color: #0b7285; }
 .tool-btn[data-view="help"] { color: #e8590c; }
@@ -129,13 +130,14 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .tool-btn:focus-visible::after, .tool-btn:focus-visible::before {
   opacity: 1; transform: translateX(-50%) translateY(0);
 }
-.tool-btn .badge {
-  position: absolute; top: -5px; right: -5px;
+/* unread-count badge: shared look, positioned on the toolbar button */
+.badge {
   background: linear-gradient(#ff6b6b, var(--red)); color: #fff;
   font-size: 11px; font-style: normal; font-weight: 800;
   min-width: 19px; height: 19px; border-radius: 10px; line-height: 19px; text-align: center;
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); padding: 0 4px;
 }
+.tool-btn .badge { position: absolute; top: -5px; right: -5px; }
 .me { display: flex; align-items: center; gap: 8px; white-space: nowrap; margin-left: auto; }
 .me img {
   width: 36px; height: 36px; border-radius: 50%; object-fit: cover;
@@ -231,7 +233,26 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   border-bottom: 1px solid var(--border-dark);
 }
 .chat-head strong { font-size: 16px; }
-.chat-head-actions { display: flex; gap: 6px; }
+.chat-head-actions { display: flex; gap: 6px; align-items: center; }
+/* Live online male/female counts, like the reference's blue/pink pills. */
+.gender-pill {
+  min-width: 36px; padding: 4px 10px; border-radius: 10px; color: #fff;
+  font-weight: 800; font-size: 14px; text-align: center; line-height: 1.3;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 1px 3px rgba(0, 0, 0, .3);
+}
+.male-pill { background: linear-gradient(#5cb3e8, #2f8fce); }
+.female-pill { background: linear-gradient(#f27ba4, #e75480); }
+/* Own profile card in the Profile panel + its inbox entry. */
+.my-profile { text-align: center; padding: 6px 0 2px; }
+.my-profile h3 { margin: 6px 0 2px; font-size: 19px; }
+.my-profile .brid { color: var(--muted); font-weight: 700; }
+.inbox-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-dark);
+  background: #fff; font-weight: 700; font-size: 15px; color: #222; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
+}
+.inbox-btn:hover { filter: brightness(1.03); }
 .announce-bar {
   background: var(--amber); border-bottom: 1px solid #fab005;
   padding: 8px 16px; font-size: 14px; font-weight: 600;
