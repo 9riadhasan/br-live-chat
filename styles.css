@@ -91,29 +91,42 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   overflow: visible;
 }
 
-/* Strong 3D glass balls, like AVACS's shiny toolbar: a bright white
-   highlight at the top (glass-dome sheen across the top half), a darker
-   rim at the bottom, and a clear drop shadow under each button.
-   Same size as AVACS — the shine is the fix, not the size. */
+/* v18 — AVACS glossy 3D glass balls: a bright white dome highlight plus a
+   diagonal glass-reflection streak across the top, a strong bevel (bright
+   inset light at the top, dark rim at the bottom), a metallic silver outer
+   border, and a dark drop shadow so each ball looks raised off the grey.
+   Same size as AVACS (48px) — the shine and the artwork are the fix,
+   not the size. The artwork itself is embossed: a white top edge plus a
+   dark drop shadow under each glyph, so the icons look raised too. */
 .tool-btn {
   display: flex; align-items: center; justify-content: center;
   width: 48px; height: 48px; flex: none;
-  border: 1px solid #7d7d7d; border-radius: 50%;
+  border: 1px solid #5f5f5f; border-radius: 50%;
   background:
-    radial-gradient(ellipse 62% 42% at 50% 9%, rgba(255, 255, 255, .98) 0%, rgba(255, 255, 255, .55) 45%, rgba(255, 255, 255, 0) 72%),
-    radial-gradient(circle at 50% 32%, #ffffff 0%, #f4f4f4 38%, #d6d6d6 68%, #9d9d9d 100%);
+    linear-gradient(115deg, rgba(255, 255, 255, .6) 0%, rgba(255, 255, 255, .14) 26%, rgba(255, 255, 255, 0) 46%),
+    radial-gradient(ellipse 72% 50% at 50% 6%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, .75) 42%, rgba(255, 255, 255, 0) 74%),
+    radial-gradient(circle at 50% 30%, #ffffff 0%, #f6f6f6 34%, #d9d9d9 62%, #a8a8a8 88%, #8f8f8f 100%);
   color: #2b6cb0; position: relative;
   box-shadow:
-    inset 0 2px 3px rgba(255, 255, 255, .95),
-    inset 0 -5px 9px rgba(0, 0, 0, .30),
-    inset 0 0 0 1px rgba(255, 255, 255, .35),
-    0 3px 7px rgba(0, 0, 0, .55),
-    0 1px 2px rgba(0, 0, 0, .45);
-  transition: transform .1s ease, box-shadow .1s ease;
+    inset 0 3px 4px rgba(255, 255, 255, 1),
+    inset 0 -7px 12px rgba(0, 0, 0, .38),
+    inset 0 0 0 1px rgba(255, 255, 255, .6),
+    0 5px 10px rgba(0, 0, 0, .6),
+    0 2px 3px rgba(0, 0, 0, .5);
+  transition: transform .12s ease, box-shadow .12s ease;
 }
-.tool-btn .ic { width: 26px; height: 26px; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35)); }
+/* Raised-glyph emboss: white light on the glyph's top edge, dark shadow below. */
+.tool-btn .ic { width: 26px; height: 26px; filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, .45)) drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
 .tool-btn:hover { transform: translateY(-2px); }
-.tool-btn:active { transform: translateY(0); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .25); }
+/* 120ms press-down on touch: the ball sinks and darkens, like a real button. */
+.tool-btn:active {
+  transform: translateY(1px) scale(.92);
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, .42),
+    inset 0 -2px 4px rgba(0, 0, 0, .3),
+    inset 0 0 0 1px rgba(255, 255, 255, .35),
+    0 1px 2px rgba(0, 0, 0, .4);
+}
 /* each icon gets its own classic colour */
 .tool-btn[data-view="community"] { color: #2b8a3e; }
 .tool-btn[data-view="rooms"] { color: #b7791f; }
