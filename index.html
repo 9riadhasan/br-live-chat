@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=29">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -24,6 +24,12 @@
 <!-- v27: the dark header bar is gone (AVACS has none) — its controls
      (admin shield, avatar, logout, announce) live in the Profile
      panel account strip; the toolbar is now the top of the page. -->
+
+<!-- v29: the slogan is an ENTRY-ONLY strip above the toolbar — it shows
+     only while the login/registration popup is open (entry state) and
+     never above the chat room. JS toggles it with the auth overlay
+     (openAuthOverlay / closeAuthOverlay). -->
+<div id="entryBanner" class="slogan-banner entry-banner" hidden><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>
 
 <!-- Toolbar row: its own grey row at the very top of the page, exactly
      like AVACS — the round options sit directly on the room grey,
@@ -141,11 +147,10 @@
     <!-- CENTER: chat -->
     <section class="chat-area">
       <!-- v27: the room header row is gone (AVACS has none) — the room
-           is named by the "[moved to room ...]" lines and the rooms panel. -->
+           is named by the "[moved to room ...]" lines and the rooms panel.
+           (v29: the slogan banner no longer renders in the log at all —
+           it is the entry-only strip above the toolbar.) -->
       <div id="announceBar" class="announce-bar" hidden></div>
-      <!-- v27: the slogan banner now renders as the first row INSIDE the
-           scrollable chat log (see renderChatLog) so it scrolls away
-           like AVACS — no longer pinned above the log. -->
       <div id="chatLog" class="chat-log" aria-live="polite"></div>
       <div id="typingBar" class="typing-bar" hidden></div>
       <!-- v25: the inline composer bar is gone (AVACS has none) — the
@@ -405,7 +410,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="smileys.js?v=28"></script>
-<script type="module" src="app.js?v=28"></script>
+<script src="smileys.js?v=29"></script>
+<script type="module" src="app.js?v=29"></script>
 </body>
 </html>
