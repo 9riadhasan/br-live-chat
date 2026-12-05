@@ -396,7 +396,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .side-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
 .side-head h2 { flex: 1; margin-bottom: 0; }
 .sub-head { font-size: 13px; color: var(--muted); margin: 12px 2px 4px; font-weight: 700; }
-#roomSearch, #userSearch { margin-bottom: 8px; }
+#roomSearch { margin-bottom: 8px; }
 
 .room-list, .user-list { list-style: none; }
 .room-list li, .user-list li {
@@ -985,3 +985,110 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 /* (v29: the slogan banner no longer lives in the log — it is the
    entry-only strip above the toolbar. The in-log rule is gone.) */
+
+/* ============================================================
+   v33 — AVACS search (measured from Riad's video 5, ~36s):
+   "Search by" popup → Search form → Search results → profile
+   popup. White cards with the lavender gradient header bar
+   (same as the smiley picker: #d4d5fe → #8f89c5); silver pills
+   hanging below the card; selected rows are blue; the field /
+   option / age dialogs reuse the black avacs-dialog style.
+   ONLY "By nick data" and "By user ID" — no operator, no GPS
+   (Riad's scope). The old simple #panel-search is gone.
+   ============================================================ */
+/* Lavender full-width header bar (smiley-picker style) for the
+   search modals, instead of the base .modal h3 pill. */
+.lav-modal h3 {
+  margin: 0 -20px 12px; padding: 12px 16px; border-radius: 22px 22px 0 0;
+  background: linear-gradient(#d4d5fe 0%, #a9a8f5 55%, #8f89c5 100%);
+}
+/* Silver pills hanging half below the card's bottom edge, like
+   the smiley picker's Insert / Close all. */
+.hang-actions { margin: 14px -4px -30px; }
+.hang-actions .pill-btn { flex: 1; font-size: 14px; }
+/* "Search by" options — one row per option; the selected row is
+   blue with white bold text, like the AVACS popup. */
+.search-opt-list { display: flex; flex-direction: column; gap: 6px; }
+.search-opt {
+  width: 100%; text-align: left; padding: 11px 14px;
+  background: #f2f2f2; border: 1px solid #d5d5d5; border-radius: 10px;
+  font-size: 15px; font-weight: 700; color: #222; cursor: pointer;
+}
+.search-opt.selected {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-color: #1e4fa8;
+}
+/* Search form rows — two columns: grey label / pale-yellow value;
+   the selected row is blue across both columns. */
+.search-form { display: flex; flex-direction: column; gap: 4px; }
+.search-form-row {
+  display: grid; grid-template-columns: 42% 58%;
+  padding: 0; background: none; border: 1px solid #d5d5d5; border-radius: 8px;
+  overflow: hidden; cursor: pointer; text-align: left;
+}
+.search-form-row .sf-label {
+  background: #e9e9e9; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #333;
+}
+.search-form-row .sf-value {
+  background: #fffde7; padding: 10px 12px; font-weight: 600; font-size: 14px; color: #222;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.search-form-row.selected .sf-label, .search-form-row.selected .sf-value {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+}
+/* Search results — header row: nick filter | age filter | count
+   (blue gradient pills like AVACS); rows: nick | age | city. */
+.search-results-head {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin-bottom: 8px;
+}
+.search-results-head span {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+  font-weight: 800; font-size: 14px; text-align: center;
+  padding: 7px 12px; border-radius: 8px; min-width: 44px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.search-results-list { list-style: none; max-height: 320px; overflow-y: auto; }
+.search-results-list li {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center;
+  padding: 9px 10px; border: 1px solid #e3e3e3; border-radius: 8px; margin-bottom: 4px;
+  cursor: pointer; background: #fff;
+}
+.search-results-list li:hover { background: #f0f0f0; }
+.search-results-list li.selected {
+  background: linear-gradient(#5b8def, #2b5fc7); border-color: #1e4fa8;
+}
+.search-results-list li.selected .sr-nick, .search-results-list li.selected .sr-age,
+.search-results-list li.selected .sr-city { color: #fff; }
+.search-results-list .sr-nick {
+  font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.search-results-list .sr-age, .search-results-list .sr-city { font-size: 13px; color: #555; }
+#searchResultsModal { max-width: 430px; }
+/* Search profile popup — menu rows; action rows are tappable
+   (selected = blue), label rows are plain grey text. */
+.search-profile-menu { list-style: none; }
+.search-profile-menu li {
+  padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 15px; font-weight: 600; color: #222;
+}
+.search-profile-menu li:last-child { border-bottom: none; }
+.search-profile-menu li.action { cursor: pointer; }
+.search-profile-menu li.action:hover { background: #f0f0f0; }
+.search-profile-menu li.action.selected {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-radius: 8px;
+}
+.search-profile-menu li.label { color: #777; font-weight: 500; cursor: default; }
+/* Option-list dialog (black card): white option buttons. */
+.option-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
+.option-list button {
+  width: 100%; text-align: left; padding: 11px 14px;
+  background: #222; color: #fff; border: 1px solid #444; border-radius: 8px;
+  font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.option-list button:hover { background: #333; border-color: #f5820d; }
+/* Age-range dialog: two number inputs side by side. */
+.age-row { display: flex; gap: 10px; }
+.age-row label { flex: 1; color: #fff; font-weight: 700; font-size: 14px; }
+.age-row input[type="number"] {
+  width: 100%; background: #fff; color: #111; margin-top: 4px;
+  border: 2px solid #f5820d; border-radius: 6px;
+  padding: 10px; font-size: 16px; font-weight: 600;
+}
