@@ -476,9 +476,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .chat-log::-webkit-scrollbar-thumb { background: #8f8f8f; border-radius: 5px; }
 .chat-log .line { padding: 3px 8px; word-break: break-word; border-radius: 5px; }
 .chat-log .line:hover { background: rgba(127, 179, 200, .45); }
-/* Gold crown before every sender name, like the reference. */
-.chat-log .crown { font-size: 1.1em; line-height: 1; margin-right: 1px; }
-.user-list .crown { font-size: 14px; line-height: 1; }
 .chat-log .sender { font-weight: 800; cursor: pointer; font-size: 1.18em; }
 .chat-log .sender:hover { text-decoration: underline; }
 .chat-log .time { color: #6f6f6f; font-size: 11px; margin-left: 6px; font-weight: 400; }
@@ -759,6 +756,13 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #authView { padding: 16px 12px; }
   .auth-card { width: min(360px, 92vw); }
   .auth-card { padding: 0 14px 14px; }
+  /* v29: on phones the pencil FAB is fixed to the visible viewport.
+     Android Chrome's 100vh includes the URL-bar area, so the absolute
+     FAB (anchored to the bottom of the 100vh-tall chat area) slid
+     below the fold whenever the URL bar showed. Fixed keeps it at the
+     bottom-right of the screen while scrolling, like AVACS. The
+     sidebar is hidden ≤620px, so viewport-right == chat-right here. */
+  .compose-fab { position: fixed; right: 16px; bottom: 16px; }
   .chat-log { font-size: 15px; }
   .composer { padding: 8px; gap: 5px; }
   .composer .primary-btn { padding: 9px 13px; font-size: 14px; }
@@ -817,7 +821,11 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .splash-status-text { position: relative; }
 
-/* --- Green slogan banner at the top of the chat log (Lobby) --- */
+/* --- Slogan banner (v29: ENTRY-ONLY strip above the toolbar) ---
+   Same teal #6194a2 background, green #4a8c6c text, "Hi!" in black —
+   but it is no longer in the chat log. It shows only while the
+   login/registration popup is open (entry state) and hides once the
+   user has entered the app. */
 .slogan-banner {
   background: #6194a2; color: #4a8c6c;
   font-weight: 700; font-size: 16px; line-height: 1.35;
@@ -825,6 +833,9 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .25);
 }
 .slogan-banner b { color: #111; }
+/* The entry strip sits flush at the very top of the page, full width,
+   no rounded corners — a plain top strip above the toolbar. */
+.entry-banner { margin: 0; border-radius: 0; }
 
 /* --- Pencil compose FAB (light-blue circle, bottom-right of chat) --- */
 .compose-fab {
@@ -897,7 +908,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* --- v25 message rows (AVACS): plain rows on grey; ONLY the latest
    row gets the full-width rounded teal bar (#6194a2). No colon after
    the name, no timestamp — exactly like the video rows
-   ("👑Riad Hi"). System lines split: name in its colour, the
+   ("Riad Hi"). System lines split: name in its colour, the
    bracket part in black, upright (not italic). --- */
 .chat-log .line.latest {
   background: #6194a2; border-radius: 16px; padding: 6px 12px;
@@ -914,8 +925,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* ============================================================
    v27 — remove the clutter above the chat log (AVACS has none):
    the dark header bar is gone, the room header row is gone, and
-   the slogan banner now lives INSIDE the scrollable log as its
-   first row (Lobby only) so it scrolls away with the messages.
+   (v29) the slogan banner is gone from the log entirely — it is
+   now the entry-only strip above the toolbar.
    The toolbar is the top of the page. The header controls moved
    into the Profile panel account strip below.
    ============================================================ */
@@ -927,7 +938,5 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   padding: 10px 8px; background: linear-gradient(#fdfdfd, #ececec);
   border: 1px solid var(--border); border-radius: 12px;
 }
-/* The banner now scrolls with the log (first row, Lobby only) — its
-   base rule still applies; inside the log it spans the log width
-   instead of sitting inset above it. */
-.chat-log .slogan-banner { margin: 0 0 10px; }
+/* (v29: the slogan banner no longer lives in the log — it is the
+   entry-only strip above the toolbar. The in-log rule is gone.) */
