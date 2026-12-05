@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=26">
+<link rel="stylesheet" href="styles.css?v=27">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -21,20 +21,11 @@
   <div class="splash-status"><span class="splash-status-fill"></span><span class="splash-status-text">Connecting with server</span></div>
 </div>
 
-<!-- ================= TOP GLOSSY TOOLBAR (classic AVACS style) ================= -->
-<header id="topbar">
-  <div class="logo">BR <span>Live Chat</span></div>
-  <div class="me" id="meBox" hidden>
-    <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
-    <img id="meAvatar" src="" alt="avatar">
-    <span id="meName"></span>
-    <span id="meBrId" class="brid"></span>
-    <button id="logoutBtn" class="mini-btn">লগআউট</button>
-  </div>
-  <button id="loginBtn" class="mini-btn" hidden>লগইন</button>
-</header>
+<!-- v27: the dark header bar is gone (AVACS has none) — its controls
+     (admin shield, avatar, logout, announce) live in the Profile
+     panel account strip; the toolbar is now the top of the page. -->
 
-<!-- Toolbar row: its own grey row below the dark header bar, exactly
+<!-- Toolbar row: its own grey row at the very top of the page, exactly
      like AVACS — the round options sit directly on the room grey,
      no black band between the toolbar and the chat log. -->
   <nav class="toolbar" id="toolbar">
@@ -149,21 +140,12 @@
 
     <!-- CENTER: chat -->
     <section class="chat-area">
-      <div class="chat-head">
-        <div>
-          <strong id="roomTitle">Lobby</strong>
-          <span id="roomMeta" class="muted"></span>
-        </div>
-        <div class="chat-head-actions">
-          <button id="roomMembersBtn" class="mini-btn">সদস্য</button>
-          <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> ঘোষণা</button>
-        </div>
-      </div>
+      <!-- v27: the room header row is gone (AVACS has none) — the room
+           is named by the "[moved to room ...]" lines and the rooms panel. -->
       <div id="announceBar" class="announce-bar" hidden></div>
-      <!-- v25: green slogan banner (AVACS) — rounded bubble at the top
-           of the chat log, shown in the Lobby. Text measured from Riad's
-           video; bubble #6194a2, text green, "Hi!" black. -->
-      <div id="sloganBanner" class="slogan-banner"><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>
+      <!-- v27: the slogan banner now renders as the first row INSIDE the
+           scrollable chat log (see renderChatLog) so it scrolls away
+           like AVACS — no longer pinned above the log. -->
       <div id="chatLog" class="chat-log" aria-live="polite"></div>
       <div id="typingBar" class="typing-bar" hidden></div>
       <!-- v25: the inline composer bar is gone (AVACS has none) — the
@@ -189,6 +171,18 @@
       </div>
       <div id="panel-profile" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span> আমার প্রোফাইল</h2>
+        <!-- v27: account strip — the controls moved here from the removed
+             dark header bar: admin shield, own avatar, announce (admin),
+             logout. Same ids, same handlers; guests never see the panel. -->
+        <h3 class="sub-head">অ্যাকাউন্ট</h3>
+        <div class="me account-strip" id="meBox" hidden>
+          <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
+          <img id="meAvatar" src="" alt="avatar">
+          <span id="meName"></span>
+          <span id="meBrId" class="brid"></span>
+          <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> ঘোষণা</button>
+          <button id="logoutBtn" class="mini-btn">লগআউট</button>
+        </div>
         <div class="my-profile">
           <img id="myAvatar" class="avatar-lg" alt="">
           <h3 id="myName"></h3>
@@ -411,7 +405,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="smileys.js?v=26"></script>
-<script type="module" src="app.js?v=26"></script>
+<script src="smileys.js?v=27"></script>
+<script type="module" src="app.js?v=27"></script>
 </body>
 </html>
