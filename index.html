@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=33">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -110,6 +110,8 @@
       <label>লিঙ্গ (ঐচ্ছিক)
         <select id="setupGender"><option value="">বলতে চাই না</option><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
       </label>
+      <label>বয়স (ঐচ্ছিক)<input type="number" id="setupAge" min="1" max="120" placeholder="যেমন: 25"></label>
+      <label>শহর (ঐচ্ছিক)<input id="setupCity" maxlength="60" placeholder="যেমন: Dhaka"></label>
       <label>স্ট্যাটাস
         <select id="setupStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
       </label>
@@ -210,11 +212,8 @@
         <button id="inboxBtn" class="inbox-btn">💬 ইনবক্স <i class="badge" id="inboxBadge" hidden>0</i></button>
         <p class="muted small">নতুন প্রাইভেট মেসেজ এলে এখানে সংখ্যা দেখাবে।</p>
       </div>
-      <div id="panel-search" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span> ইউজার খুঁজো</h2>
-        <input id="userSearch" type="search" placeholder="নিকনেম বা আইডি নম্বর লেখো...">
-        <ul id="searchResults" class="user-list"></ul>
-      </div>
+      <!-- v33: the old simple nick/ID search panel is gone — the Search
+           toolbar button now opens the AVACS "Search by" modal instead. -->
       <div id="panel-purse" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.8v10.4"/><path d="M15.4 9.3c-.6-.9-1.9-1.5-3.4-1.5-1.9 0-3.4 1-3.4 2.4 0 3.2 6.8 1.6 6.8 4.2 0 1.4-1.5 2.4-3.4 2.4-1.5 0-2.8-.6-3.4-1.5"/></svg></span> Purse and services</h2>
         <p class="muted">কয়েন আর সার্ভিস শীঘ্রই আসছে। এখানে তুমি কয়েন কিনতে, গিফট পাঠাতে আর বিশেষ সুবিধা নিতে পারবে।</p>
@@ -259,6 +258,8 @@
           <label>লিঙ্গ
             <select id="pfGender"><option value="">বলতে চাই না</option><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
           </label>
+          <label>বয়স (ঐচ্ছিক)<input type="number" id="pfAge" min="1" max="120" placeholder="যেমন: 25"></label>
+          <label>শহর (ঐচ্ছিক)<input id="pfCity" maxlength="60" placeholder="যেমন: Dhaka"></label>
           <label>স্ট্যাটাস
             <select id="pfStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
           </label>
@@ -330,6 +331,85 @@
     <div class="modal-actions smiley-actions">
       <button id="smileyInsertBtn" class="pill-btn">Insert</button>
       <button id="smileyCloseAllBtn" class="pill-btn">Close all</button>
+    </div>
+  </div>
+
+  <!-- v33: AVACS search — "Search by" → form → results → profile.
+       White cards with the lavender gradient header (like the smiley
+       picker); the field/option/age dialogs reuse the black
+       avacs-dialog style. ONLY "By nick data" and "By user ID" —
+       Riad: no operator, no GPS. -->
+  <div id="searchByModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Search by</h3>
+    <div class="search-opt-list">
+      <button class="search-opt selected" data-search-by="nick">By nick data</button>
+      <button class="search-opt" data-search-by="id">By user ID</button>
+    </div>
+    <div class="modal-actions hang-actions">
+      <button id="searchByChooseBtn" class="pill-btn">Choose</button>
+    </div>
+  </div>
+
+  <!-- v33: "Search" form — two-column rows (grey label / pale-yellow
+       value, selected row blue), Change + Search pills below. -->
+  <div id="searchFormModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Search</h3>
+    <div class="search-form" id="searchFormRows"></div>
+    <div class="modal-actions hang-actions">
+      <button id="searchFormChangeBtn" class="pill-btn">Change</button>
+      <button id="searchFormSearchBtn" class="pill-btn">Search</button>
+    </div>
+  </div>
+
+  <!-- v33: "Search results" — header row (nick filter | age filter |
+       match count), user rows (nick | age | city), Next + Info pills. -->
+  <div id="searchResultsModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Search results</h3>
+    <div class="search-results-head"><span id="srHeadNick">All</span><span id="srHeadAge">?</span><span id="srHeadCount">0</span></div>
+    <ul id="searchResultsList" class="search-results-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="searchResultsNextBtn" class="pill-btn">Next</button>
+      <button id="searchResultsInfoBtn" class="pill-btn">Info</button>
+    </div>
+  </div>
+
+  <!-- v33: search profile popup — "♀ Name: COUNTRY" header, menu
+       mapped only to what our app has (DM / DM history / Information /
+       friend request / role / status / No photo / Distance unknown).
+       Choose runs the selected menu action. -->
+  <div id="searchProfileModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="searchProfileTitle"></h3>
+    <ul id="searchProfileMenu" class="search-profile-menu"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="searchProfileChooseBtn" class="pill-btn">Choose</button>
+    </div>
+  </div>
+
+  <!-- v33: generic option-list dialog (black card, like the field
+       dialog) — Gender / Photo / Status pickers use this. -->
+  <div id="optionDialog" class="modal avacs-dialog" hidden>
+    <h3 id="optionDialogTitle"></h3>
+    <div id="optionDialogList" class="option-list"></div>
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="optionDialogCancel" class="avacs-dialog-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- v33: age-range dialog (black card) — From / To, Apply / Any / Cancel. -->
+  <div id="ageDialog" class="modal avacs-dialog" hidden>
+    <h3>Age range</h3>
+    <div class="age-row">
+      <label>From <input id="ageFromInput" type="number" min="1" max="120" placeholder="18"></label>
+      <label>To <input id="ageToInput" type="number" min="1" max="120" placeholder="30"></label>
+    </div>
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="ageDialogApply" class="avacs-dialog-btn">Apply</button>
+      <button id="ageDialogAny" class="avacs-dialog-btn">Any</button>
+      <button id="ageDialogCancel" class="avacs-dialog-btn">Cancel</button>
     </div>
   </div>
 
@@ -418,7 +498,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="smileys.js?v=31"></script>
-<script type="module" src="app.js?v=32"></script>
+<script src="smileys.js?v=33"></script>
+<script type="module" src="app.js?v=33"></script>
 </body>
 </html>
