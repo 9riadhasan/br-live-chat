@@ -91,12 +91,12 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   overflow: visible;
 }
 
-/* v18 — AVACS glossy 3D glass balls: a bright white dome highlight plus a
+/* v20 — AVACS glossy 3D glass balls: a bright white dome highlight plus a
    diagonal glass-reflection streak across the top, a strong bevel (bright
    inset light at the top, dark rim at the bottom), a metallic silver outer
    border, and a dark drop shadow so each ball looks raised off the grey.
-   Same size as AVACS (48px) — the shine and the artwork are the fix,
-   not the size. The artwork itself is embossed: a white top edge plus a
+   48px desktop, 38px on phones — the AVACS size, measured from Riad's
+   video. The artwork itself is embossed: a white top edge plus a
    dark drop shadow under each glyph, so the icons look raised too. */
 .tool-btn {
   display: flex; align-items: center; justify-content: center;
@@ -118,9 +118,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Raised-glyph emboss: white light on the glyph's top edge, dark shadow below. */
 .tool-btn .ic { width: 38px; height: 38px; filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, .45)) drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
 .tool-btn:hover { transform: translateY(-2px); }
-/* 120ms press-down on touch: the ball sinks and darkens, like a real button. */
+/* Pressed look on touch: the ball darkens (inset shadow). The press
+   MOTION is the v21 bounce keyframe (.tap-bounce, added by JS on tap),
+   so the two never fight each other. */
 .tool-btn:active {
-  transform: translateY(1px) scale(.92);
   box-shadow:
     inset 0 3px 10px rgba(0, 0, 0, .42),
     inset 0 -2px 4px rgba(0, 0, 0, .3),
@@ -174,6 +175,57 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 /* Two-tap name bubble (AVACS style): the same white rounded bubble,
    shown on the first tap via the .show-tip class (see app.js). */
+
+/* ---------- v21 — AVACS motion pass ----------
+   Everything here animates transform/opacity ONLY (GPU-composited,
+   smooth on low-end phones). Durations 150–300ms. Sizes, colours,
+   icons, badges and layout are untouched. */
+@keyframes toolbarIn { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+/* Toolbar entrance: the whole row slides down from behind the dark
+   header bar on app load, like the AVACS video. */
+.toolbar { animation: toolbarIn .3s ease-out backwards; }
+
+@keyframes btnBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(.88); }
+  70% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+/* Springy tap bounce (added by JS on every toolbar tap, removed on
+   animationend): press down, overshoot, settle — a native-app feel
+   instead of the old flat shrink. */
+.tool-btn.tap-bounce { animation: btnBounce .3s cubic-bezier(.34, 1.56, .64, 1) both; }
+
+@keyframes bubblePop {
+  from { opacity: 0; transform: translateX(-50%) translateY(-3px) scale(.6); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+/* Name bubble pop-in: scale + fade with a slight overshoot when the
+   bubble appears (first tap). Moving it to another button re-pops it.
+   Hiding still fades out via the plain .12s transition above. */
+.tool-btn.show-tip::after, .tool-btn.show-tip::before { animation: bubblePop .18s cubic-bezier(.34, 1.56, .64, 1) both; }
+
+@keyframes panelIn { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
+/* Panel views slide + fade in whenever they are switched to. */
+.panel-view:not([hidden]) { animation: panelIn .2s ease-out both; }
+
+@keyframes msgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+/* New chat rows slide up + fade in. The .msg-new class is added by JS
+   (renderChatLog) only to rows that were never rendered before, so a
+   wholesale re-render never replays the whole log. */
+.chat-log .line.msg-new { animation: msgIn .2s ease-out both; }
+
+@keyframes logSwap { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+/* Room switch: the whole log briefly fades/slides as the new room's
+   messages arrive (class added by JS on the first render of a room). */
+.chat-log.room-swap { animation: logSwap .18s ease-out both; }
+
+/* Respect reduced-motion: all v21 motion becomes instant. */
+@media (prefers-reduced-motion: reduce) {
+  .toolbar, .tool-btn.tap-bounce, .tool-btn.show-tip::after, .tool-btn.show-tip::before,
+  .panel-view:not([hidden]), .chat-log .line.msg-new, .chat-log.room-swap { animation: none !important; }
+  .panel { transition: none !important; }
+}
 /* unread-count badge: shared look, positioned on the toolbar button */
 .badge {
   background: linear-gradient(#ff6b6b, var(--red)); color: #fff;
@@ -594,8 +646,15 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .panel {
     position: fixed; right: 0; top: calc(60px + var(--toolbar-h)); bottom: 0; width: min(330px, 92vw);
     z-index: 60; box-shadow: var(--shadow-lg);
+    /* v21: the drawer slides in/out (transform + visibility) instead of
+       appearing instantly. Hidden = slid off-canvas right, invisible. */
+    transform: translateX(0); visibility: visible;
+    transition: transform .2s ease-out, visibility 0s linear 0s;
   }
-  .panel[hidden-panel] { display: none; }
+  .panel[hidden-panel] {
+    transform: translateX(105%); visibility: hidden;
+    transition: transform .2s ease-out, visibility 0s linear .2s;
+  }
   .panel-close { display: block; }
   .logo { font-size: 18px; }
   #topbar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
