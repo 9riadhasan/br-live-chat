@@ -485,31 +485,39 @@ function setOnline(online) {
     status: online ? (state.profile?.status || "online") : "offline"
   }).catch(() => {});
 }
-/* Presence heartbeat (v17 fix): setOnline(true) used to run only once
+/* Presence heartbeat (v17 fix, v35 quota saving): setOnline(true) used to run only once
    per login, and visibilitychange marked the user offline the moment
    the tab was hidden (app switch, screen lock, background tab) — so
    the M/F counts dropped to 0/0 about a minute after login while the
-   user was still active. Now the client re-asserts online every 30s
-   while signed in, and hiding the tab no longer marks the user
-   offline; coming back to the tab re-asserts it at once. */
+   user was still active. The client re-asserts online while signed in,
+   and hiding the tab no longer marks the user offline; coming back to
+   the tab re-asserts it at once. v35: heartbeat is every 2 minutes
+   (was 30s) — each heartbeat is a Firestore write, and every write is
+   read by every other user's live users-list listener, so the cost
+   grows with the square of users; 2 minutes stretches the free-plan
+   daily quotas ~4x. Messages are unaffected — heartbeat only drives
+   the online indicator. */
 setInterval(() => {
   if (!state.user || state.guest) return;
   setOnline(true);
-}, 30_000);
+}, 120_000);
 window.addEventListener("beforeunload", () => setOnline(false));
 document.addEventListener("visibilitychange", () => { if (!document.hidden) setOnline(true); });
 /* A user counts as online only if their last heartbeat is recent —
    a crashed / closed client stops heartbeating and drops off within
-   2 minutes instead of staying "online" forever. Docs without a
+   5 minutes instead of staying "online" forever (v35: window widened
+   from 2 to 5 minutes to match the 2-minute heartbeat, so users do
+   not flicker offline between heartbeats). Docs without a
    lastSeen (old data) fall back to the stored flag. */
 function isOnline(u) {
   if (!u || !u.online) return false;
   const seen = tsToDate(u.lastSeen);
   if (!seen) return true;
-  return Date.now() - seen.getTime() < 120_000;
+  return Date.now() - seen.getTime() < 300_000;
 }
-/* Re-render the user lists on the heartbeat cadence too, so a user
-   whose heartbeat stopped drops off the online list promptly. */
+/* Re-render the user lists every 30s (unchanged in v35 — a local
+   re-render from cached data, no Firestore cost), so a user whose
+   heartbeat stopped drops off the online list promptly. */
 setInterval(() => { if (state.user || state.guest) renderUserLists(); }, 30_000);
 
 onAuthStateChanged(auth, async (user) => {
