@@ -117,10 +117,15 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 /* Raised-glyph emboss: white light on the glyph's top edge, dark shadow below. */
 .tool-btn .ic { width: 38px; height: 38px; filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, .45)) drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
-.tool-btn:hover { transform: translateY(-2px); }
-/* Pressed look on touch: the ball darkens (inset shadow). The press
-   MOTION is the v21 bounce keyframe (.tap-bounce, added by JS on tap),
-   so the two never fight each other. */
+.tool-btn:hover { box-shadow:
+    inset 0 3px 4px rgba(255, 255, 255, 1),
+    inset 0 -7px 12px rgba(0, 0, 0, .38),
+    inset 0 0 0 1px rgba(255, 255, 255, .6),
+    0 7px 13px rgba(0, 0, 0, .65),
+    0 2px 3px rgba(0, 0, 0, .5); }
+/* Pressed look on touch: the ball ONLY darkens (inset shadow) — no
+   transform, no bounce. v22: the ball never moves in AVACS; only the
+   artwork inside the active button animates (see the v22 section). */
 .tool-btn:active {
   box-shadow:
     inset 0 3px 10px rgba(0, 0, 0, .42),
@@ -169,12 +174,39 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 80;
 }
 .tool-btn:hover::after, .tool-btn:hover::before,
-.tool-btn:focus-visible::after, .tool-btn:focus-visible::before,
-.tool-btn.show-tip::after, .tool-btn.show-tip::before {
+.tool-btn:focus-visible::after, .tool-btn:focus-visible::before {
   opacity: 1; transform: translateX(-50%) translateY(0);
 }
-/* Two-tap name bubble (AVACS style): the same white rounded bubble,
-   shown on the first tap via the .show-tip class (see app.js). */
+/* Two-tap name bubble (AVACS style): ONE sliding bubble element
+   (#tipBubble, below) that glides horizontally along the toolbar from
+   icon to icon on the first tap (see app.js). The per-button ::after
+   bubble above is now hover/focus only (desktop). */
+
+/* ---------- v22 — sliding name bubble ----------
+   One element, absolutely positioned in the toolbar row, centred on
+   the tapped button (JS sets left). The left transition IS the glide
+   along the toolbar, like the AVACS video — the bubble never pops in
+   place. .jump disables the transition for the first show (so it
+   fades in under the tapped icon instead of sweeping from wherever
+   it was last hidden). */
+.tip-bubble {
+  position: absolute; top: calc(100% - 10px); left: 0;
+  transform: translateX(-50%);
+  background: #fff; color: #222; font-size: 18px; font-weight: 700;
+  padding: 10px 16px; border-radius: 20px; white-space: nowrap;
+  box-shadow: var(--shadow-lg); z-index: 80; pointer-events: none;
+  opacity: 0; visibility: hidden;
+  transition: left .2s ease, opacity .15s ease, visibility 0s linear .15s;
+}
+.tip-bubble.on { opacity: 1; visibility: visible; transition: left .2s ease, opacity .15s ease, visibility 0s linear 0s; }
+.tip-bubble.jump { transition: none !important; }
+.tip-bubble .tip-tail {
+  position: absolute; bottom: calc(100% - 1px); left: 50%; transform: translateX(-50%);
+  width: 0; height: 0; border: 7px solid transparent; border-bottom-color: #fff;
+}
+/* While the sliding bubble is shown, suppress the per-button hover
+   bubble so the name never renders twice. */
+.toolbar.has-tip .tool-btn::after, .toolbar.has-tip .tool-btn::before { opacity: 0 !important; }
 
 /* ---------- v21 — AVACS motion pass ----------
    Everything here animates transform/opacity ONLY (GPU-composited,
@@ -184,26 +216,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Toolbar entrance: the whole row slides down from behind the dark
    header bar on app load, like the AVACS video. */
 .toolbar { animation: toolbarIn .3s ease-out backwards; }
-
-@keyframes btnBounce {
-  0% { transform: scale(1); }
-  35% { transform: scale(.88); }
-  70% { transform: scale(1.06); }
-  100% { transform: scale(1); }
-}
-/* Springy tap bounce (added by JS on every toolbar tap, removed on
-   animationend): press down, overshoot, settle — a native-app feel
-   instead of the old flat shrink. */
-.tool-btn.tap-bounce { animation: btnBounce .3s cubic-bezier(.34, 1.56, .64, 1) both; }
-
-@keyframes bubblePop {
-  from { opacity: 0; transform: translateX(-50%) translateY(-3px) scale(.6); }
-  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-}
-/* Name bubble pop-in: scale + fade with a slight overshoot when the
-   bubble appears (first tap). Moving it to another button re-pops it.
-   Hiding still fades out via the plain .12s transition above. */
-.tool-btn.show-tip::after, .tool-btn.show-tip::before { animation: bubblePop .18s cubic-bezier(.34, 1.56, .64, 1) both; }
 
 @keyframes panelIn { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
 /* Panel views slide + fade in whenever they are switched to. */
@@ -220,11 +232,99 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    messages arrive (class added by JS on the first render of a room). */
 .chat-log.room-swap { animation: logSwap .18s ease-out both; }
 
-/* Respect reduced-motion: all v21 motion becomes instant. */
+/* ---------- v22 — inner-icon animation ----------
+   AVACS rule, proved frame-by-frame from Riad's video: the silver
+   ball NEVER moves — not idle, not on tap. Only the artwork INSIDE
+   the ACTIVE (selected) button animates, continuously, while it is
+   selected; inactive icons are completely static. Every motion here
+   is small (a few px / a few degrees), transform/opacity only, and
+   scoped to .tool-btn.active so it follows the selection. */
+@keyframes cmBob { from { transform: translateY(0); } to { transform: translateY(-1.5px); } }
+/* Community: the two people bob gently up/down, staggered. */
+.tool-btn.active .cm-back { animation: cmBob 1.2s ease-in-out infinite alternate; }
+.tool-btn.active .cm-front { animation: cmBob 1.2s ease-in-out infinite alternate; animation-delay: -.3s; }
+
+@keyframes rmSwing { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+/* Chat rooms: the open gold panel swings gently on its hinge. */
+.tool-btn.active .rm-panel { transform-box: fill-box; transform-origin: left center; animation: rmSwing 1.6s ease-in-out infinite alternate; }
+
+@keyframes srTilt { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+@keyframes srGlint { from { opacity: .85; } to { opacity: .3; } }
+/* Search: the magnifier tilts gently, its lens glint breathing. */
+.tool-btn.active .sr-mag { transform-box: fill-box; transform-origin: center; animation: srTilt 1.4s ease-in-out infinite alternate; }
+.tool-btn.active .sr-glint { animation: srGlint 1.4s ease-in-out infinite alternate; }
+
+@keyframes psTilt { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+@keyframes psGlint { from { opacity: .5; } to { opacity: .15; } }
+/* Purse: the $ coin tilts side to side with a shine sweep. */
+.tool-btn.active .ps-coin { transform-box: fill-box; transform-origin: center; animation: psTilt 1.5s ease-in-out infinite alternate; }
+.tool-btn.active .ps-glint { animation: psGlint 1.5s ease-in-out infinite alternate; }
+
+@keyframes mkRock { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+/* Market: the cart rocks gently on its wheels. */
+.tool-btn.active .mk-cart { transform-box: fill-box; transform-origin: 50% 100%; animation: mkRock 1.3s ease-in-out infinite alternate; }
+
+@keyframes stSlide1 { from { transform: translateY(0); } to { transform: translateY(9px); } }
+@keyframes stSlide2 { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+@keyframes stSlide3 { from { transform: translateY(0); } to { transform: translateY(6px); } }
+/* Settings: the three slider knobs slide up/down slowly, staggered,
+   never aligning — like the AVACS sliders. */
+.tool-btn.active .st-k1 { animation: stSlide1 1.8s ease-in-out infinite alternate; }
+.tool-btn.active .st-k2 { animation: stSlide2 1.8s ease-in-out infinite alternate; animation-delay: -.6s; }
+.tool-btn.active .st-k3 { animation: stSlide3 1.8s ease-in-out infinite alternate; animation-delay: -1.2s; }
+
+@keyframes hpPulse { from { transform: scale(1) rotate(-2deg); } to { transform: scale(1.08) rotate(2deg); } }
+/* Help: the ? gently pulses with a slight tilt. */
+.tool-btn.active .hp-q { transform-box: fill-box; transform-origin: center; animation: hpPulse 1.2s ease-in-out infinite alternate; }
+
+/* Profile write/erase loop (4.5s) — exactly the loop in the AVACS
+   video: the pencil writes the 4 lines one by one, flips to the
+   eraser end and wipes them right-to-left, then rests on the blank
+   page before the loop repeats. Lines are stroked paths drawn via
+   dashoffset; the pencil group translates along each line as it
+   draws, flips 180° (tip/eraser swap) for the wipe, and returns to
+   its rest position. Inactive: lines fully drawn, pencil at rest. */
+.pf-line { stroke-dasharray: 100; }
+@keyframes pfDraw1 { 0% { stroke-dashoffset: 100; } 6% { stroke-dashoffset: 0; } 36% { stroke-dashoffset: 0; } 42% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
+@keyframes pfDraw2 { 0%, 8% { stroke-dashoffset: 100; } 14% { stroke-dashoffset: 0; } 44% { stroke-dashoffset: 0; } 50% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
+@keyframes pfDraw3 { 0%, 16% { stroke-dashoffset: 100; } 22% { stroke-dashoffset: 0; } 52% { stroke-dashoffset: 0; } 58% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
+@keyframes pfDraw4 { 0%, 24% { stroke-dashoffset: 100; } 29% { stroke-dashoffset: 0; } 60% { stroke-dashoffset: 0; } 65% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
+.tool-btn.active .pf-l1 { animation: pfDraw1 4.5s linear infinite; }
+.tool-btn.active .pf-l2 { animation: pfDraw2 4.5s linear infinite; }
+.tool-btn.active .pf-l3 { animation: pfDraw3 4.5s linear infinite; }
+.tool-btn.active .pf-l4 { animation: pfDraw4 4.5s linear infinite; }
+@keyframes pfMove {
+  0% { transform: translate(-7.4px, -16.1px); }
+  6% { transform: translate(1.1px, -16.1px); }
+  8% { transform: translate(-7.4px, -12.1px); }
+  14% { transform: translate(1.1px, -12.1px); }
+  16% { transform: translate(-7.4px, -8.1px); }
+  22% { transform: translate(1.1px, -8.1px); }
+  24% { transform: translate(-7.4px, -4.1px); }
+  29% { transform: translate(-1.9px, -4.1px); }
+  34% { transform: translate(1.1px, -16.1px); }
+  42% { transform: translate(-7.4px, -16.1px); }
+  44% { transform: translate(1.1px, -12.1px); }
+  50% { transform: translate(-7.4px, -12.1px); }
+  52% { transform: translate(1.1px, -8.1px); }
+  58% { transform: translate(-7.4px, -8.1px); }
+  60% { transform: translate(-1.9px, -4.1px); }
+  65% { transform: translate(-7.4px, -4.1px); }
+  70%, 100% { transform: translate(0, 0); }
+}
+@keyframes pfFlip {
+  0%, 30% { transform: rotate(0deg); }
+  34%, 65% { transform: rotate(180deg); }
+  70%, 100% { transform: rotate(360deg); }
+}
+.tool-btn.active .pf-pencil-move { animation: pfMove 4.5s linear infinite; }
+.tool-btn.active .pf-pencil-flip { transform-box: fill-box; transform-origin: center; animation: pfFlip 4.5s linear infinite; }
+
+/* Respect reduced-motion: all v21/v22 motion becomes instant. */
 @media (prefers-reduced-motion: reduce) {
-  .toolbar, .tool-btn.tap-bounce, .tool-btn.show-tip::after, .tool-btn.show-tip::before,
-  .panel-view:not([hidden]), .chat-log .line.msg-new, .chat-log.room-swap { animation: none !important; }
-  .panel { transition: none !important; }
+  .toolbar, .panel-view:not([hidden]), .chat-log .line.msg-new, .chat-log.room-swap,
+  .tool-btn.active .ic * { animation: none !important; }
+  .panel, .tip-bubble { transition: none !important; }
 }
 /* unread-count badge: shared look, positioned on the toolbar button */
 .badge {
