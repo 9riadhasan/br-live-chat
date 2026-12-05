@@ -86,8 +86,12 @@ service cloud.firestore {
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.text.size() <= 1000;
       allow update: if false; // messages are never edited
+      // v28: anyone signed in may delete a room message older than 24h
+      // (auto-prune); the 65-count prune needs no rule — it succeeds
+      // only on the admin's client, since rules cannot count.
       allow delete: if isSignedIn()
-        && (resource.data.senderId == request.auth.uid || isAdmin());
+        && (resource.data.senderId == request.auth.uid || isAdmin()
+          || resource.data.createdAt < request.time - duration.value(24, 'h'));
     }
 
     // ---- Private chats (only the two participants) ----
