@@ -155,20 +155,25 @@ function colorOf(p) {
   return p.color || "#333333";
 }
 /* v31: blinking diamond crown — AVACS-style, measured from Riad's
-   video 4: red crown body (dark #7c0703 → bright #ff6a32, gold
-   trim) ~40x35 video px (~1.2em wide) with a faceted BLUE DIAMOND
-   in the centre (~12x14 px: deep #0059b3, mid #1e88e5, bright
-   #54d6ff, white highlight). The diamond twinkles on/off about
-   once a second (measured period ≈ 0.8s) while the crown body
-   stays solid — implemented as an opacity pulse on the diamond
-   group only (see .crown-diamond in styles.css). Hand-drawn inline
-   SVG with flat fills only (no gradients → no id collisions when
-   the same crown is rendered dozens of times on one page).
-   The crown shows ONLY for the crowned roles — admin, super
-   moderator, merchant. Regular users get NO crown (v29 removed all
-   crowns). Room owner / room moderator get no crown in v31. */
+   video 4 and his reference image (1000063028_0_6x1z.png): orange-red
+   crown body (mid #e03a06, dark base band #7c0703, bright #ff6a32
+   centre highlight) with a light peachy-gold trim (#ffbe9c) all
+   around the edge. The faceted BLUE DIAMOND (~13x14: deep #0059b3,
+   mid #1e88e5, bright #78d6f8, white highlight) FLOATS ABOVE the
+   body in the middle dip — its bottom tip just touches the body's
+   top edge; there is no middle spike behind it, and the outer
+   points reach up to about the diamond's top. The diamond twinkles
+   on/off about once a second (measured period ≈ 0.8s) while the
+   crown body stays solid — implemented as a hard blink on the
+   diamond group only (see .crown-diamond in styles.css, v32).
+   Hand-drawn inline SVG with flat fills only (no gradients → no
+   id collisions when the same crown is rendered dozens of times
+   on one page). The crown shows ONLY for the crowned roles —
+   admin, super moderator, merchant. Regular users get NO crown
+   (v29 removed all crowns). Room owner / room moderator get no
+   crown in v31. */
 const CROWN_ROLES = ["admin", "super_moderator", "merchant"];
-const CROWN_SVG = `<svg class="role-crown" viewBox="0 0 40 36" aria-hidden="true"><path d="M3 31 L5 11 L12.5 19 L20 7 L27.5 19 L35 11 L37 31 Z" fill="#e0341f" stroke="#ffcf5c" stroke-width="1.1" stroke-linejoin="round"/><path d="M20 8 L22.6 16.5 L17.4 16.5 Z" fill="#ff6a32"/><rect x="3" y="26.5" width="34" height="4.5" fill="#7c0703"/><line x1="3" y1="26.5" x2="37" y2="26.5" stroke="#ffd76a" stroke-width="0.9"/><circle cx="5" cy="11" r="1.7" fill="#ffd76a" stroke="#b8860b" stroke-width="0.4"/><circle cx="20" cy="7" r="1.7" fill="#ffd76a" stroke="#b8860b" stroke-width="0.4"/><circle cx="35" cy="11" r="1.7" fill="#ffd76a" stroke="#b8860b" stroke-width="0.4"/><g class="crown-diamond"><polygon points="20,13 13.5,20 20,20" fill="#0059b3"/><polygon points="20,13 26.5,20 20,20" fill="#1e88e5"/><polygon points="20,20 13.5,20 20,27" fill="#1e88e5"/><polygon points="20,20 26.5,20 20,27" fill="#54d6ff"/><polygon points="17.3,15.2 20,13 20,17.3 18.2,18.2" fill="#ffffff" opacity="0.9"/><polygon points="20,13 26.5,20 20,27 13.5,20" fill="none" stroke="#dff3ff" stroke-width="0.5" stroke-linejoin="round"/></g></svg>`;
+const CROWN_SVG = `<svg class="role-crown" viewBox="0 0 40 36" aria-hidden="true"><path d="M3 31 L5 11 L11 16 L14 21 L20 22 L26 21 L29 16 L35 11 L37 31 Z" fill="#e03a06" stroke="#ffbe9c" stroke-width="1.3" stroke-linejoin="round"/><path d="M18 22.5 L22 22.5 L20 26 Z" fill="#ff6a32"/><rect x="3" y="26.5" width="34" height="4.5" fill="#7c0703"/><line x1="3" y1="26.5" x2="37" y2="26.5" stroke="#ffbe9c" stroke-width="0.9"/><circle cx="5" cy="11" r="1.7" fill="#ffcf9e" stroke="#c97b3d" stroke-width="0.4"/><circle cx="35" cy="11" r="1.7" fill="#ffcf9e" stroke="#c97b3d" stroke-width="0.4"/><g class="crown-diamond"><polygon points="20,8 13.5,15 20,15" fill="#0059b3"/><polygon points="20,8 26.5,15 20,15" fill="#1e88e5"/><polygon points="20,15 13.5,15 20,22" fill="#1e88e5"/><polygon points="20,15 26.5,15 20,22" fill="#78d6f8"/><polygon points="17.3,10.2 20,8 20,12.3 18.2,13.2" fill="#ffffff" opacity="0.9"/><polygon points="20,8 26.5,15 20,22 13.5,15" fill="none" stroke="#dff3ff" stroke-width="0.5" stroke-linejoin="round"/></g></svg>`;
 function hasCrown(p) { return !!p && CROWN_ROLES.includes(p.role); }
 function crownSvg(p) { return hasCrown(p) ? CROWN_SVG : ""; }
 function roleLabel(role) {
