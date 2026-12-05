@@ -794,6 +794,47 @@ $("roomPwForm").addEventListener("submit", async (e) => {
   else $("roomPwError").hidden = false;
 });
 
+/* ---------- v28: auto-prune old room messages ---------- */
+/* Deletes room messages older than 24h, and keeps at most the latest
+   65 messages per room. Best-effort and SILENT: the 65-count deletes
+   can only succeed on the admin's client (Firestore rules cannot
+   count), so a non-admin's denied deletes must fail silently. Never
+   toasts, never throws, never breaks the app. DMs are untouched —
+   rooms only. "[joined room]" / "[moved to room]" system lines are
+   regular room messages and are pruned by the same rules. */
+async function pruneRoom(roomId) {
+  if (!state.user || state.guest || !roomId) return;
+  try {
+    const snap = await getDocs(query(collection(db, "messages"),
+      where("roomId", "==", roomId), orderBy("createdAt"), limit(300)));
+    const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const toDelete = [];
+    const kept = [];
+    for (const m of docs) {
+      // A just-sent message can have a pending serverTimestamp with no
+      // readable value yet — never delete those; they resolve on the
+      // next prune pass once the timestamp lands.
+      let t = null;
+      try {
+        t = m.createdAt && m.createdAt.toDate
+          ? m.createdAt.toDate().getTime()
+          : (typeof m.createdAt === "number" ? m.createdAt : null);
+      } catch (_) { t = null; }
+      if (t !== null && t < cutoff) toDelete.push(m.id);
+      else if (t !== null) kept.push(m.id);
+    }
+    // After the 24h deletes, keep at most the latest 65 (docs are in
+    // ASC order, so the oldest beyond 65 are at the front of `kept`).
+    if (kept.length > 65) toDelete.push(...kept.slice(0, kept.length - 65));
+    if (!toDelete.length) return;
+    // Individual deletes, not one writeBatch: a single denied write
+    // would fail the whole batch, and count-deletes are denied for
+    // non-admins by design.
+    await Promise.allSettled(toDelete.map(id => deleteDoc(doc(db, "messages", id))));
+  } catch (_) { /* prune is best-effort — never break the app */ }
+}
+
 async function joinRoom(roomId, initial = false) {
   // Rooms load asynchronously; if the list hasn't arrived yet, wait
   // briefly for it instead of silently doing nothing. A join that
@@ -831,14 +872,19 @@ async function joinRoom(roomId, initial = false) {
   state.lastRoomId = roomId;
 
   if (state.unsubMessages) state.unsubMessages();
-  const q = query(collection(db, "messages"), where("roomId", "==", roomId), orderBy("createdAt"), limit(200));
+  // v28: the log shows only the LATEST 65 messages — desc + limit(65)
+  // then reverse client-side so display stays oldest-first, newest
+  // last. (Asc + limit(65) would return the OLDEST 65 instead.)
+  const q = query(collection(db, "messages"), where("roomId", "==", roomId), orderBy("createdAt", "desc"), limit(65));
   state.unsubMessages = onSnapshot(q, (snap) => {
-    renderChatLog(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    renderChatLog(snap.docs.map(d => ({ id: d.id, ...d.data() })).reverse());
   }, (err) => {
     console.error("messages listener:", err);
     toast("চ্যাট লোড হয়নি: " + (err.code || err.message));
   });
   subscribeTyping(roomId);
+  // v28: auto-prune old messages, fire-and-forget — never blocks entry.
+  pruneRoom(roomId);
 }
 
 function renderChatLog(messages) {
@@ -848,7 +894,8 @@ function renderChatLog(messages) {
      message. Only rows whose id was never rendered before get .msg-new;
      the first render of a room gets the whole-log room-swap fade instead. */
   const isInitial = state.renderedMsgIds.size === 0;
-  let lastDate = "";
+  // v28: no date divider lines in the log — AVACS has none. (fmtDate
+  // itself stays: it is still used for the profile "joined" line.)
   // v25: AVACS rows are "👑Name text" — no colon, no timestamp — and
   // ONLY the latest row gets the full-width rounded teal bar.
   const lastId = messages.length ? messages[messages.length - 1].id : null;
@@ -857,9 +904,6 @@ function renderChatLog(messages) {
   const bannerHtml = state.currentRoomId === "lobby"
     ? `<div class="slogan-banner"><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>` : "";
   log.innerHTML = bannerHtml + messages.map(m => {
-    const date = fmtDate(m.createdAt);
-    const sep = date && date !== lastDate ? `<div class="date-sep">${date}</div>` : "";
-    lastDate = date || lastDate;
     const newCls = (!isInitial && !state.renderedMsgIds.has(m.id)) ? " msg-new" : "";
     const latestCls = m.id === lastId ? " latest" : "";
     if (m.type === "system") {
@@ -869,13 +913,13 @@ function renderChatLog(messages) {
       const cut = (m.text || "").indexOf(" [");
       const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
       const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
-      return sep + `<div class="line sys${newCls}${latestCls}"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
+      return `<div class="line sys${newCls}${latestCls}"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
       : renderSmileys(m.text);
-    return sep + `<div class="line${newCls}${latestCls}"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
+    return `<div class="line${newCls}${latestCls}"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
   }).join("");
   state.renderedMsgIds = new Set(messages.map(m => m.id));
   if (isInitial) {
@@ -916,6 +960,8 @@ async function sendMessage() {
     });
   } catch (_) { /* message counts are best-effort */ }
   stopTyping();
+  // v28: prune old messages after a successful send, fire-and-forget.
+  pruneRoom(state.currentRoomId);
 }
 $("sendBtn").addEventListener("click", sendMessage);
 $("msgInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendMessage(); });
