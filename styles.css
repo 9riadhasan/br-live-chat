@@ -1,6 +1,6 @@
 /* ============================================================
    BR Live Chat — classic AVACS Live Chat look
-   Glossy round-icon toolbar, grey classic chat log,
+   Glossy round-icon toolbar, white classic chat log,
    flat messages with coloured sender names, pink accents.
    ============================================================ */
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -11,7 +11,7 @@
   --pink-bright: #ff5c8a;
   --pink-dark: #a61e4d;
   --pink-soft: #ffd6e5;
-  --grey-bg: #b9b9b9;          /* classic grey from the reference AVACS screenshots */
+  --grey-bg: #ffffff;          /* v30: the room surface is WHITE like AVACS (the old grey #b9b9b9 was the colour of white under AVACS's ~32% popup dim) */
   --grey-panel: #f4f4f4;
   --grey-bar: #efefef;
   --border: #c6c6c6;
@@ -23,7 +23,8 @@
   --amber: #fff3bf;
   --shadow: 0 2px 10px rgba(0, 0, 0, .18);
   --shadow-lg: 0 10px 32px rgba(0, 0, 0, .28);
-  --toolbar-h: 72px;     /* height of the standalone grey toolbar row (balls + room for the M/F capsule hanging below) */
+  --toolbar-h: 72px;     /* height of the standalone toolbar row (balls + room for the M/F capsule hanging below) */
+  --strip-h: 30px;       /* v30: height of the fixed green announcement strip at the very top */
 }
 html, body { height: 100%; }
 body {
@@ -64,13 +65,14 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* ---------- Top glossy toolbar (classic AVACS) ---------- */
 /* v27: the dark header bar is gone (AVACS has none) — the toolbar is
    the top of the page. The round options sit directly on the room
-   grey, with NO dark/black band between the toolbar and the chat log.
-   Sticky at the very top edge; the slide-down entrance still works. */
+   white, with NO dark/black band between the toolbar and the chat log.
+   Sticky right below the green strip (top: var(--strip-h)); the
+   slide-down entrance still works. */
 .toolbar {
   display: flex; gap: 8px; align-items: center; justify-content: center;
   height: var(--toolbar-h); padding: 4px 14px 20px;
   background: var(--grey-bg);
-  position: sticky; top: 0; z-index: 49;
+  position: sticky; top: var(--strip-h); z-index: 49;
   overflow: visible;
 }
 
@@ -320,7 +322,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Respect reduced-motion: all v21/v22 motion becomes instant. */
 @media (prefers-reduced-motion: reduce) {
   .toolbar, .panel-view:not([hidden]), .chat-log .line.msg-new, .chat-log.room-swap,
-  .tool-btn.live .ic * { animation: none !important; }
+  .tool-btn.live .ic *, .top-strip span { animation: none !important; }
   .panel, .tip-bubble { transition: none !important; }
 }
 /* unread-count badge: shared look, positioned on the toolbar button */
@@ -376,10 +378,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .file-btn { display: inline-flex; align-items: center; }
 
 /* ---------- Views / layout ---------- */
-.view { min-height: calc(100vh - var(--toolbar-h)); }
+.view { min-height: calc(100dvh - var(--toolbar-h) - var(--strip-h)); }
 #appView .layout {
   display: grid; grid-template-columns: 258px minmax(0, 1fr) 302px;
-  height: calc(100vh - var(--toolbar-h));
+  height: calc(100dvh - var(--toolbar-h) - var(--strip-h));
 }
 .sidebar {
   background: var(--grey-panel); border-right: 1px solid var(--border);
@@ -444,13 +446,15 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 /* Diagonal split: the blue half is wider at the top, narrower at the
    bottom (its right edge slants down-left), like the video. */
+/* v30: flat AVACS halves — blue #31b5fe (male) / pink #ed57ac (female),
+   measured from Riad's third video (the old gradients were guesses). */
 .mf-male {
-  background: linear-gradient(180deg, #8fd0f7 0%, #3aa5e8 55%, #1573c2 100%);
+  background: #31b5fe;
   clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
   margin-right: -8px; padding-right: 6px; position: relative; z-index: 1;
 }
 .mf-female {
-  background: linear-gradient(180deg, #ffb1cd 0%, #f0568f 55%, #d6336c 100%);
+  background: #ed57ac;
   padding-left: 6px;
 }
 /* Own profile card in the Profile panel + its inbox entry. */
@@ -464,9 +468,27 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   box-shadow: 0 1px 3px rgba(0, 0, 0, .15);
 }
 .inbox-btn:hover { filter: brightness(1.03); }
-.announce-bar {
-  background: var(--amber); border-bottom: 1px solid #fab005;
-  padding: 8px 16px; font-size: 14px; font-weight: 600;
+/* v30: fixed green announcement strip (AVACS) — at the very top of the
+   page, above the toolbar, in every frame of Riad's third video.
+   Background #41ac0e, black text, scrolling marquee. Shows the latest
+   announcement if one exists, else the current room's description
+   (JS: updateTopStrip). Sticky at top: 0 so it never scrolls away;
+   the toolbar sticks right below it. Replaces the old amber
+   .announce-bar inside the chat area. */
+.top-strip {
+  background: #41ac0e; color: #000;
+  height: var(--strip-h); line-height: var(--strip-h);
+  overflow: hidden; white-space: nowrap;
+  font-size: 14px; font-weight: 700;
+  position: sticky; top: 0; z-index: 50;
+}
+.top-strip span {
+  display: inline-block; padding-left: 8px;
+  animation: stripScroll 20s linear infinite;
+}
+@keyframes stripScroll {
+  from { transform: translateX(100vw); }
+  to { transform: translateX(-100%); }
 }
 .chat-log {
   flex: 1; overflow-y: auto; padding: 12px 16px;
@@ -721,7 +743,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   :root { --toolbar-h: 64px; }
   #appView .layout { grid-template-columns: 210px minmax(0, 1fr); }
   .panel {
-    position: fixed; right: 0; top: var(--toolbar-h); bottom: 0; width: min(330px, 92vw);
+    position: fixed; right: 0; top: calc(var(--toolbar-h) + var(--strip-h)); bottom: 0; width: min(330px, 92vw);
     z-index: 60; box-shadow: var(--shadow-lg);
     /* v21: the drawer slides in/out (transform + visibility) instead of
        appearing instantly. Hidden = slid off-canvas right, invisible. */
@@ -749,7 +771,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #appView .layout { grid-template-columns: 1fr; }
   .sidebar { display: none; }
   .sidebar.open {
-    display: block; position: fixed; left: 0; top: var(--toolbar-h); bottom: 0;
+    display: block; position: fixed; left: 0; top: calc(var(--toolbar-h) + var(--strip-h)); bottom: 0;
     width: min(280px, 85vw); z-index: 60; box-shadow: var(--shadow-lg);
   }
   #logoutBtn { padding: 4px 8px; font-size: 12px; }
@@ -761,7 +783,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
      FAB (anchored to the bottom of the 100vh-tall chat area) slid
      below the fold whenever the URL bar showed. Fixed keeps it at the
      bottom-right of the screen while scrolling, like AVACS. The
-     sidebar is hidden ≤620px, so viewport-right == chat-right here. */
+     sidebar is hidden ≤620px, so viewport-right == chat-right here.
+     (v30: the layout itself now uses 100dvh — the visible viewport
+     height — so the page no longer scrolls at all; the fixed FAB
+     rule stays as a belt-and-braces for the phone viewport.) */
   .compose-fab { position: fixed; right: 16px; bottom: 16px; }
   .chat-log { font-size: 15px; }
   .composer { padding: 8px; gap: 5px; }
@@ -786,17 +811,19 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    v25 — AVACS app-entry, login dialogs, popup composer,
    smiley picker, blue message rows. All colours/sizes measured
    from Riad's second video (720x1600, ~96s):
-   splash orange #f65800; banner + latest-row bar #6194a2 (the
-   teal-slate the video shows — the app's popups dim the screen,
-   so this is the colour as Riad sees it); banner text green
+   splash orange #f65800; entry banner #6194a2 (the teal-slate the
+   video shows — the app's popups dim the screen, so this is the
+   colour as Riad sees it); latest-row bar #91ddee (v30: the true
+   bar colour — video 3, no dim, sampled #8bd7e5); banner text green
    #4a8c6c; name teal #00ad8d (video); dialog orange border
    #f5820d; picker header lavender #d4d5fe → #8f89c5.
-   NOTE on the dim: in the video the chat behind an open popup
-   looks grey because AVACS dims it (~32% black over white: white
-   #fdfdfd × 0.68 = #adadad, and the light sky-blue bar #91ddee ×
-   0.68 = #6194a2 — the measured values confirm this exactly).
-   Our chat is already grey #b9b9b9, so it reads like the video's
-   dimmed state without adding a real dim layer.
+   NOTE on the dim (corrected v30): in video 2 the chat behind an open
+   popup looked grey because AVACS dims it (~32% black over white:
+   white #fdfdfd × 0.68 = #adadad, and the light sky-blue bar #91ddee
+   × 0.68 = #6194a2 — the measured values confirm this exactly).
+   Video 3 (no popup, no dim) proves the true base is WHITE #ffffff
+   and the true latest-row bar is #91ddee — so v30 makes the room
+   white and the bar #91ddee, and the old grey #b9b9b9 is gone.
    ============================================================ */
 
 /* --- Splash (orange, interlinked male/female symbols) --- */
@@ -841,8 +868,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .compose-fab {
   position: absolute; right: 16px; bottom: 16px; z-index: 30;
   width: 56px; height: 56px; border-radius: 50%;
-  border: 1px solid #4a90b8;
-  background: radial-gradient(circle at 35% 30%, #cfeefb 0%, #7ec8e3 55%, #4a90c2 100%);
+  border: 1px solid #0a8fc4;
+  background: radial-gradient(circle at 35% 30%, #9be0f9 0%, #0eb1eb 55%, #0a8fc4 100%);
   box-shadow: 0 4px 12px rgba(0, 0, 0, .35), inset 0 2px 3px rgba(255, 255, 255, .8);
   display: flex; align-items: center; justify-content: center;
 }
@@ -905,18 +932,21 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .smiley-actions { margin: 14px -4px -30px; }
 
-/* --- v25 message rows (AVACS): plain rows on grey; ONLY the latest
-   row gets the full-width rounded teal bar (#6194a2). No colon after
-   the name, no timestamp — exactly like the video rows
+/* --- v25 message rows (AVACS): plain rows on white; ONLY the latest
+   row gets the full-width rounded light sky-blue bar (#91ddee — the
+   true AVACS bar; video 2 derived it exactly, video 3 sampled
+   #8bd7e5, within compression noise. The old #6194a2 was the bar's
+   colour under AVACS's ~32% popup dim, not the bar itself). No colon
+   after the name, no timestamp — exactly like the video rows
    ("Riad Hi"). System lines split: name in its colour, the
-   bracket part in black, upright (not italic). --- */
+   bracket part in green #00a400, upright (not italic). --- */
 .chat-log .line.latest {
-  background: #6194a2; border-radius: 16px; padding: 6px 12px;
+  background: #91ddee; border-radius: 16px; padding: 6px 12px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
 }
-.chat-log .line.latest:hover { background: #6194a2; }
+.chat-log .line.latest:hover { background: #91ddee; }
 .chat-log .sys { color: #111; font-style: normal; }
-.chat-log .sys .sys-rest { color: #111; }
+.chat-log .sys .sys-rest { color: #00a400; }
 .chat-log .smiley, .dm-log .smiley {
   width: 1.3em; height: 1.3em; vertical-align: -0.3em; display: inline-block;
 }
