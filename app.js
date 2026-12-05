@@ -614,9 +614,9 @@ state.deferEnterApp = false;   // true while the one-time profile setup runs
 state.pendingConnect = null;   // { nickname, password } waiting on the confirm
 
 function showAuthForm(id) {
-  ["connectForm", "registerForm", "profileSetupForm"].forEach(f => $(f).hidden = f !== id);
+  ["connectForm", "profileSetupForm"].forEach(f => $(f).hidden = f !== id);
   // The X closes the login popup (guest mode) — but never during
-  // registration or profile setup, where closing would strand the account.
+  // profile setup, where closing would strand the account.
   $("authClose").hidden = id !== "connectForm";
   hideAuthMsg(); setAuthLoading(null);
 }
@@ -626,7 +626,7 @@ function hideAuthMsg() { $("authError").hidden = true; $("authInfo").hidden = tr
 function setAuthLoading(text) {
   $("authLoading").hidden = !text;
   if (text) $("authLoadingText").textContent = text;
-  $("connectBtn").disabled = !!text; $("registerBtn").disabled = !!text;
+  $("connectBtn").disabled = !!text;
 }
 
 // Login popup controls: X closes to guest mode (guests reopen it by
@@ -674,37 +674,20 @@ $("connectForm").addEventListener("submit", async (e) => {
     showAuthError("লগইন হয়নি: " + friendlyAuthError(err));
   }
 });
-$("confirmYes").addEventListener("click", () => {
+// v37: YES on "New user?" creates the account DIRECTLY with the
+// nick + password already typed in the Registration popup — no separate
+// "Create account" form. The claim check already ran in the connectForm
+// submit (an existing nick signs in instead), so one-name-one-account
+// is untouched: register() + the usernames claim + rules enforce it.
+$("confirmYes").addEventListener("click", async () => {
   closeModals();
-  $("regNickname").value = state.pendingConnect?.nickname || "";
-  $("regPassword").value = state.pendingConnect?.password || "";
-  $("regPassword2").value = state.pendingConnect?.password || "";
-  showAuthForm("registerForm");
-  $("regPassword").focus();
-});
-$("confirmNo").addEventListener("click", () => { closeModals(); showAuthForm("connectForm"); });
-$("backToLogin").addEventListener("click", () => showAuthForm("connectForm"));
-$("invalidPwCorrect").addEventListener("click", () => {
-  closeModals();
-  $("connectPassword").value = "";
-  openFieldDialog({ title: "Enter password", type: "password", target: $("connectPassword") });
-});
-$("invalidPwForgot").addEventListener("click", () => {
-  closeModals();
-  showAuthInfo(FORGOT_PW_INFO);
-});
-
-// Registration: nickname + password + confirm, then one-time profile setup.
-$("registerForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const nickname = $("regNickname").value.trim();
-  const pw = $("regPassword").value, pw2 = $("regPassword2").value;
+  const { nickname, password } = state.pendingConnect || {};
   hideAuthMsg(); setAuthLoading("অ্যাকাউন্ট তৈরি হচ্ছে...");
   try {
-    if (pw !== pw2) throw { code: "password-mismatch" };
+    if (!nickname || !password) throw { code: "bad-name" };
     await setPersistence(auth, browserLocalPersistence);
     state.deferEnterApp = true; // profile setup runs before entering the app
-    const profile = await register(nickname, pw);
+    const profile = await register(nickname, password);
     state.profile = profile;
     setAuthLoading(null);
     showProfileSetup();
@@ -712,8 +695,19 @@ $("registerForm").addEventListener("submit", async (e) => {
   } catch (err) {
     state.deferEnterApp = false;
     setAuthLoading(null);
+    showAuthForm("connectForm");
     showAuthError("অ্যাকাউন্ট খোলা যায়নি: " + friendlyAuthError(err));
   }
+});
+$("confirmNo").addEventListener("click", () => { closeModals(); showAuthForm("connectForm"); });
+$("invalidPwCorrect").addEventListener("click", () => {
+  closeModals();
+  $("connectPassword").value = "";
+  openFieldDialog({ title: "Enter password", type: "text", target: $("connectPassword") });
+});
+$("invalidPwForgot").addEventListener("click", () => {
+  closeModals();
+  showAuthInfo(FORGOT_PW_INFO);
 });
 
 let setupAvatar = "";
@@ -1170,7 +1164,7 @@ function openFieldDialog({ title, type, target, value, okLabel, cancelLabel, onO
   input.select();
 }
 $("connectNickname").addEventListener("click", () => openFieldDialog({ title: "Enter your nick or ID", type: "text", target: $("connectNickname") }));
-$("connectPassword").addEventListener("click", () => openFieldDialog({ title: "Enter password", type: "password", target: $("connectPassword") }));
+$("connectPassword").addEventListener("click", () => openFieldDialog({ title: "Enter password", type: "text", target: $("connectPassword") }));
 $("fieldDialogOk").addEventListener("click", () => {
   const v = $("fieldDialogInput").value;
   const cb = fieldDialogCb, target = fieldDialogTarget;
