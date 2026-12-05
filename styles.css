@@ -1092,3 +1092,44 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   border: 2px solid #f5820d; border-radius: 6px;
   padding: 10px; font-size: 16px; font-weight: 600;
 }
+
+/* ============================================================
+   v36 — clipped modal X + AVACS-like hanging pills.
+   (1) THE X: .modal-close sits at top:-14px; right:-10px, i.e. it
+   deliberately overlaps the modal's top-right corner, AVACS-style
+   (half the grey circle outside the card). But the base .modal had
+   overflow-y:auto, so the modal clipped that overhang and only a
+   sliver of the circle showed — on all 11 modals with a
+   .modal-close (msg, smiley, search by/form/results/profile,
+   profile, DM, room, room-password, members). The "New user?" /
+   "Invalid password" popups were fine because .modal.center
+   already had overflow:visible. Fix: .modal is now
+   overflow:visible, and scrolling moved into the content lists
+   that can actually grow (search results + DM log already had
+   their own inner scroll; the members list gets one here). No
+   modal's content is taller than 90vh at 360x640 / 390x844 once
+   the lists scroll inside.
+   (2) HANGING PILLS: AVACS's Change/Search pills (measured from
+   Riad's AVACS screenshot) are mid-grey silver — centre ~#929292,
+   top ~#b6b6b6 — with a dark outline, and narrower (~28% of the
+   screen each, inset from the card edges, clear gap between them).
+   Ours were near-white in the middle (radial #ffffff centre) with
+   a thin #a9a9a9 border and stretched flex:1 edge-to-edge (~45%).
+   The hanging pills under the search modals + the smiley picker
+   get the AVACS grey, dark border and narrower centred width.
+   Auth buttons and the small "New user?"/"Invalid password" pills
+   keep the existing .pill-btn look (out of scope).
+   ============================================================ */
+/* The X must never be clipped: it overlaps the modal's corner. */
+.modal { overflow: visible; }
+/* Room members can be many: the list scrolls inside the modal so
+   the modal itself never outgrows the viewport (and its X). */
+#membersList { max-height: 320px; overflow-y: auto; }
+/* AVACS hanging pills: mid-grey silver, dark outline, narrower
+   and centred with a clear gap — like the AVACS Change/Search. */
+.hang-actions, .smiley-actions { justify-content: center; gap: 28px; }
+.hang-actions .pill-btn, .smiley-actions .pill-btn {
+  flex: none; width: 33%;
+  background: linear-gradient(#b6b6b6 0%, #929292 50%, #767676 100%);
+  border: 1px solid #444;
+}
