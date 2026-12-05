@@ -60,3 +60,7 @@ const SMILEYS = [
   { code: ":1044:", name: "in love couple", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='8.5' cy='13' r='6.5' fill='#ffde59' stroke='#d9a400' stroke-width='.8'/><circle cx='16.5' cy='13' r='6.5' fill='#ffde59' stroke='#d9a400' stroke-width='.8'/><circle cx='7' cy='12' r='1' fill='#1a1a1a'/><circle cx='18' cy='12' r='1' fill='#1a1a1a'/><path d='M12 5.5S9.5 3.5 9.5 2A1.5 1.5 0 0 1 12 1a1.5 1.5 0 0 1 2.5 1C14.5 3.5 12 5.5 12 5.5Z' fill='#e03131'/></svg>` },
   { code: ":1867:", name: "red devil", svg: `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M5 6 7.5 2.5 9 6.5ZM15 6.5 16.5 2.5 19 6Z' fill='#a61e1e'/><circle cx='12' cy='13' r='9' fill='#e03131' stroke='#a61e1e' stroke-width='.8'/><path d='M5.5 10 9.5 11.5M18.5 10 14.5 11.5' stroke='#1a1a1a' stroke-width='1.4' stroke-linecap='round'/><path d='M7.5 18.5Q12 14.5 16.5 18.5' fill='none' stroke='#1a1a1a' stroke-width='1.4' stroke-linecap='round'/><circle cx='20' cy='18' r='2' fill='#e03131' stroke='#a61e1e' stroke-width='.7'/></svg>` }
 ];
+
+// Classic scripts do not put top-level consts on window — expose the list
+// explicitly so app.js (window.SMILEYS) and the picker can read it.
+window.SMILEYS = SMILEYS;
