@@ -1547,22 +1547,43 @@ async function renderAdmin() {
    the 2nd tap on the SAME button opens/enters that option. Tapping a
    different button shows that one's name instead; tapping anywhere
    else hides the bubble. (Hover tooltips still work on desktop.) */
-/* v21: springy tap bounce — remove the class when the bounce finishes
-   so the hover lift works again afterwards. */
-document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("animationend", (e) => {
-  if (e.animationName === "btnBounce") btn.classList.remove("tap-bounce");
-}));
+/* v22: ONE sliding name bubble (#tipBubble) — it glides horizontally
+   along the toolbar from icon to icon (like the AVACS video). The
+   ball itself never moves. Position is measured against the toolbar
+   with getBoundingClientRect so it also works for the admin shield
+   in the header bar. */
+const tipBubble = $("tipBubble"), tipBubbleText = $("tipBubbleText");
+function moveTipBubble(btn, instant) {
+  const bar = $("toolbar").getBoundingClientRect();
+  const r = btn.getBoundingClientRect();
+  if (instant) tipBubble.classList.add("jump");
+  tipBubble.style.left = (r.left + r.width / 2 - bar.left) + "px";
+  if (instant) { void tipBubble.offsetWidth; tipBubble.classList.remove("jump"); }
+}
+function showTip(btn) {
+  tipBubbleText.textContent = btn.dataset.tip || "";
+  const wasVisible = tipBubble.classList.contains("on");
+  moveTipBubble(btn, !wasVisible);
+  tipBubble.classList.add("on");
+  $("toolbar").classList.add("has-tip");
+  state.tipView = btn.dataset.view;
+}
+function hideTip() {
+  tipBubble.classList.remove("on");
+  $("toolbar").classList.remove("has-tip");
+  state.tipView = null;
+}
+window.addEventListener("resize", () => {
+  if (!state.tipView) return;
+  const btn = document.querySelector(`.tool-btn[data-view="${state.tipView}"]`);
+  if (btn) moveTipBubble(btn, true);
+});
 document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
-  // v21: re-trigger the bounce on every tap (1st tap = bubble, 2nd = open).
-  btn.classList.remove("tap-bounce"); void btn.offsetWidth; btn.classList.add("tap-bounce");
   if (state.tipView !== btn.dataset.view) {
-    document.querySelectorAll(".tool-btn.show-tip").forEach(b => b.classList.remove("show-tip"));
-    btn.classList.add("show-tip");
-    state.tipView = btn.dataset.view;
+    showTip(btn);
     return;
   }
-  btn.classList.remove("show-tip");
-  state.tipView = null;
+  hideTip();
   // Guests keep the public views (community/rooms/search/leaderboard/help);
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
@@ -1576,10 +1597,7 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   showPanel();
 }));
 document.addEventListener("click", (e) => {
-  if (!e.target.closest(".tool-btn")) {
-    document.querySelectorAll(".tool-btn.show-tip").forEach(b => b.classList.remove("show-tip"));
-    state.tipView = null;
-  }
+  if (!e.target.closest(".tool-btn")) hideTip();
 });
 
 /* ---------- First-run hint ---------- */
