@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=29">
+<link rel="stylesheet" href="styles.css?v=30">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -25,14 +25,21 @@
      (admin shield, avatar, logout, announce) live in the Profile
      panel account strip; the toolbar is now the top of the page. -->
 
+<!-- v30: green announcement strip (AVACS) — fixed at the very top of
+     the page, above the toolbar, in every frame of Riad's third video.
+     Shows the latest announcement, else the current room's description
+     (JS: updateTopStrip). Sticky at top: 0; the toolbar sticks below it.
+     Replaces the old amber announce bar that sat inside the chat area. -->
+<div id="topStrip" class="top-strip" hidden><span id="topStripText"></span></div>
+
 <!-- v29: the slogan is an ENTRY-ONLY strip above the toolbar — it shows
      only while the login/registration popup is open (entry state) and
      never above the chat room. JS toggles it with the auth overlay
      (openAuthOverlay / closeAuthOverlay). -->
 <div id="entryBanner" class="slogan-banner entry-banner" hidden><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>
 
-<!-- Toolbar row: its own grey row at the very top of the page, exactly
-     like AVACS — the round options sit directly on the room grey,
+<!-- Toolbar row: its own white row at the very top of the page, exactly
+     like AVACS — the round options sit directly on the room white,
      no black band between the toolbar and the chat log. -->
   <nav class="toolbar" id="toolbar">
     <button class="tool-btn active" data-view="community" data-tip="Community"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><defs><radialGradient id="cmSkin" cx="35%" cy="30%" r="75%"><stop offset="0%" stop-color="#ffe3ba"/><stop offset="60%" stop-color="#ffcf99"/><stop offset="100%" stop-color="#f2a95e"/></radialGradient><linearGradient id="cmGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#69db7c"/><stop offset="55%" stop-color="#2f9e44"/><stop offset="100%" stop-color="#1e7e34"/></linearGradient><linearGradient id="cmOrange" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffb25e"/><stop offset="55%" stop-color="#f08c00"/><stop offset="100%" stop-color="#d9480f"/></linearGradient></defs><g class="cm-back"><path d="M15.8 2.6 C12.2 2.6 11 5.6 11 9.3 C11 11.8 11.3 13.6 11.9 14.8 L19.7 14.8 C20.3 13.6 20.6 11.8 20.6 9.3 C20.6 5.6 19.4 2.6 15.8 2.6 Z" fill="#161616"/><path d="M10.2 22 C10.2 16.2 12.6 12.8 15.8 12.8 C19 12.8 21.4 16.2 21.4 22 Z" fill="url(#cmOrange)" stroke="rgba(0,0,0,.2)" stroke-width=".4"/><path d="M14.4 11.6 h2.8 v2.8 c0 .9 -2.8 .9 -2.8 0 Z" fill="url(#cmSkin)"/><circle cx="15.8" cy="8.3" r="3.9" fill="url(#cmSkin)" stroke="rgba(0,0,0,.25)" stroke-width=".4"/><path d="M12 8.8 C11.8 5.6 13.4 4.2 15.8 4.2 C18.2 4.2 19.8 5.6 19.6 8.8 C19.1 7.4 18.3 6.6 17.5 6.4 C16.9 6.2 16.3 6.3 15.8 6.6 C15.3 6.3 14.7 6.2 14.1 6.4 C13.3 6.6 12.5 7.4 12 8.8 Z" fill="#161616"/><path d="M12.9 7.4 C12.1 9.8 11.8 12.8 12 16.4 C12.4 16.9 13.1 16.9 13.4 16.4 C13.2 12.9 13.3 10 13.7 7.6 Z" fill="#161616"/><path d="M18.7 7.4 C19.5 9.8 19.8 12.8 19.6 16.4 C19.2 16.9 18.5 16.9 18.2 16.4 C18.4 12.9 18.3 10 17.9 7.6 Z" fill="#161616"/><ellipse cx="14.1" cy="5.4" rx="1" ry=".55" fill="#fff" opacity=".5" transform="rotate(-25 14.1 5.4)"/></g><g class="cm-front"><path d="M2.2 22 C2.2 16.8 5 14.2 9 14.2 C13 14.2 15.8 16.8 15.8 22 Z" fill="url(#cmGreen)" stroke="rgba(0,0,0,.2)" stroke-width=".4"/><path d="M7.6 12.8 h2.8 v2.6 c0 .9 -2.8 .9 -2.8 0 Z" fill="url(#cmSkin)"/><circle cx="9" cy="9.8" r="4.2" fill="url(#cmSkin)" stroke="rgba(0,0,0,.25)" stroke-width=".4"/><path d="M5 9.2 C4.7 6.6 6.6 5 9 5 C11.6 5 13.3 7 13.1 10.2 C12.3 9.6 11.8 9.3 11.2 9.2 L10.9 10.3 C10.2 9 8 8 6.4 7.9 C5.7 7.9 5.2 8.4 5 9.2 Z" fill="#161616"/><ellipse cx="7.6" cy="6.6" rx="1" ry=".55" fill="#fff" opacity=".55" transform="rotate(-25 7.6 6.6)"/></g></svg><span>Community</span></button>
@@ -149,8 +156,9 @@
       <!-- v27: the room header row is gone (AVACS has none) — the room
            is named by the "[moved to room ...]" lines and the rooms panel.
            (v29: the slogan banner no longer renders in the log at all —
-           it is the entry-only strip above the toolbar.) -->
-      <div id="announceBar" class="announce-bar" hidden></div>
+           it is the entry-only strip above the toolbar.)
+           (v30: the amber announce bar is gone too — announcements now
+           scroll in the green strip at the very top of the page.) -->
       <div id="chatLog" class="chat-log" aria-live="polite"></div>
       <div id="typingBar" class="typing-bar" hidden></div>
       <!-- v25: the inline composer bar is gone (AVACS has none) — the
@@ -410,7 +418,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="smileys.js?v=29"></script>
-<script type="module" src="app.js?v=29"></script>
+<script src="smileys.js?v=30"></script>
+<script type="module" src="app.js?v=30"></script>
 </body>
 </html>
