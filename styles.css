@@ -62,32 +62,15 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .dot.on { box-shadow: 0 0 0 2px rgba(47, 158, 68, .25); }
 
 /* ---------- Top glossy toolbar (classic AVACS) ---------- */
-#topbar {
-  display: flex; align-items: center; gap: 16px;
-  padding: 6px 16px;
-  background: linear-gradient(#4a4a4a, #232323 55%, #171717);
-  color: #fff; position: sticky; top: 0; z-index: 50;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
-  /* Grey divider, not black — no dark line under the header bar. */
-  border-bottom: 1px solid #8d8d8d;
-}
-.logo {
-  font-size: 22px; font-weight: 800; letter-spacing: .5px; white-space: nowrap;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, .6);
-}
-.logo span {
-  background: linear-gradient(#ff8fb3, #ff5c8a);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-}
-/* The toolbar is its own row below the dark header bar, sitting
-   directly on the room grey — exactly like AVACS: the round options
-   sit on the room's colour, with NO dark/black band between the
-   toolbar and the chat log. Sticky just under the header bar. */
+/* v27: the dark header bar is gone (AVACS has none) — the toolbar is
+   the top of the page. The round options sit directly on the room
+   grey, with NO dark/black band between the toolbar and the chat log.
+   Sticky at the very top edge; the slide-down entrance still works. */
 .toolbar {
   display: flex; gap: 8px; align-items: center; justify-content: center;
   height: var(--toolbar-h); padding: 4px 14px 20px;
   background: var(--grey-bg);
-  position: sticky; top: 60px; z-index: 49;
+  position: sticky; top: 0; z-index: 49;
   overflow: visible;
 }
 
@@ -151,9 +134,9 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   color: #fff; border-color: var(--pink-dark);
   box-shadow: inset 0 2px 2px rgba(255, 255, 255, .7), inset 0 -3px 6px rgba(0, 0, 0, .25), 0 2px 6px rgba(0, 0, 0, .5);
 }
-/* The admin shield lives in the header bar now (next to the avatar),
-   not in the toolbar row — smaller than the toolbar balls so the
-   header row stays 60px tall. */
+/* The admin shield lives in the Profile panel account strip now
+   (next to the avatar), not in the toolbar row — smaller than the
+   toolbar balls. */
 .me .tool-btn { flex: none; width: 40px; height: 40px; }
 .me .tool-btn .ic { width: 22px; height: 22px; }
 /* keep the text label for screen readers, show it as a tooltip bubble on hover */
@@ -393,10 +376,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .file-btn { display: inline-flex; align-items: center; }
 
 /* ---------- Views / layout ---------- */
-.view { min-height: calc(100vh - 60px - var(--toolbar-h)); }
+.view { min-height: calc(100vh - var(--toolbar-h)); }
 #appView .layout {
   display: grid; grid-template-columns: 258px minmax(0, 1fr) 302px;
-  height: calc(100vh - 60px - var(--toolbar-h));
+  height: calc(100vh - var(--toolbar-h));
 }
 .sidebar {
   background: var(--grey-panel); border-right: 1px solid var(--border);
@@ -437,13 +420,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   display: flex; flex-direction: column; background: var(--grey-bg);
   min-width: 0; position: relative;
 }
-.chat-head {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  padding: 10px 16px; background: linear-gradient(#fbfbfb, #ececec);
-  border-bottom: 1px solid var(--border-dark);
-}
-.chat-head strong { font-size: 16px; }
-.chat-head-actions { display: flex; gap: 6px; align-items: center; }
+/* v27: the room header row is gone (AVACS has none). */
 /* Live online male/female counts: ONE split capsule like the AVACS video —
    a single pill, left half blue (male) / right half pink (female) with a
    diagonal split and black bold numbers. It sits IN THE FLEX FLOW after
@@ -751,7 +728,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   :root { --toolbar-h: 64px; }
   #appView .layout { grid-template-columns: 210px minmax(0, 1fr); }
   .panel {
-    position: fixed; right: 0; top: calc(60px + var(--toolbar-h)); bottom: 0; width: min(330px, 92vw);
+    position: fixed; right: 0; top: var(--toolbar-h); bottom: 0; width: min(330px, 92vw);
     z-index: 60; box-shadow: var(--shadow-lg);
     /* v21: the drawer slides in/out (transform + visibility) instead of
        appearing instantly. Hidden = slid off-canvas right, invisible. */
@@ -763,8 +740,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
     transition: transform .2s ease-out, visibility 0s linear .2s;
   }
   .panel-close { display: block; }
-  .logo { font-size: 18px; }
-  #topbar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
   /* v20 — AVACS size on phones (measured from Riad's video: balls
      ~78 video px = ~39 CSS px, artwork ~80% fill). Fixed 38px balls
      with 30px artwork, 3px gaps; the split M/F capsule sits in flow
@@ -775,22 +750,15 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .toolbar { justify-content: center; gap: 3px; padding: 4px 6px 20px; }
   .toolbar .tool-btn { flex: none; width: 38px; height: 38px; }
   .toolbar .tool-btn .ic { width: 30px; height: 30px; }
-  .me #meName { display: none; }
   .chat-log { font-size: 15px; padding: 10px 12px; }
 }
 @media (max-width: 620px) {
   #appView .layout { grid-template-columns: 1fr; }
   .sidebar { display: none; }
   .sidebar.open {
-    display: block; position: fixed; left: 0; top: calc(60px + var(--toolbar-h)); bottom: 0;
+    display: block; position: fixed; left: 0; top: var(--toolbar-h); bottom: 0;
     width: min(280px, 85vw); z-index: 60; box-shadow: var(--shadow-lg);
   }
-  #topbar { gap: 8px; }
-  .logo { font-size: 17px; }
-  .me img { width: 30px; height: 30px; }
-  .me .tool-btn { width: 36px; height: 36px; }
-  .me .tool-btn .ic { width: 20px; height: 20px; }
-  .me .brid { display: none; }
   #logoutBtn { padding: 4px 8px; font-size: 12px; }
   #authView { padding: 16px 12px; }
   .auth-card { width: min(360px, 92vw); }
@@ -946,3 +914,24 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   width: 1.3em; height: 1.3em; vertical-align: -0.3em; display: inline-block;
 }
 .chat-log .smiley svg, .dm-log .smiley svg { width: 100%; height: 100%; display: block; }
+
+/* ============================================================
+   v27 — remove the clutter above the chat log (AVACS has none):
+   the dark header bar is gone, the room header row is gone, and
+   the slogan banner now lives INSIDE the scrollable log as its
+   first row (Lobby only) so it scrolls away with the messages.
+   The toolbar is the top of the page. The header controls moved
+   into the Profile panel account strip below.
+   ============================================================ */
+/* Account strip at the top of the Profile panel: the moved #meBox —
+   admin shield, avatar, name, ID, announce (admin), logout — as a
+   centred wrapped row on a light card, since the panel is narrow. */
+.panel-view .me {
+  margin: 2px 0 12px; flex-wrap: wrap; justify-content: center;
+  padding: 10px 8px; background: linear-gradient(#fdfdfd, #ececec);
+  border: 1px solid var(--border); border-radius: 12px;
+}
+/* The banner now scrolls with the log (first row, Lobby only) — its
+   base rule still applies; inside the log it spans the log width
+   instead of sitting inset above it. */
+.chat-log .slogan-banner { margin: 0 0 10px; }
