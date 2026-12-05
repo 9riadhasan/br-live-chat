@@ -73,6 +73,7 @@ const state = {
   guest: false,         // watching the chat without logging in
   liveSubs: false,      // rooms/users/announcements subscribed once per page session
   tipView: null,        // toolbar button whose name bubble is shown (two-tap)
+  currentView: null,    // panel view currently open (v23: .live falls back to this button)
   renderedMsgIds: new Set() // message ids already rendered (v21: new-row animation)
 };
 
@@ -125,11 +126,24 @@ async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
+/* v23: ONE "live" button at a time — the button whose inner artwork
+   animates right now. AVACS animates the tapped icon as soon as its
+   name bubble appears (1st tap), not only when its panel opens (2nd
+   tap); v22 scoped the motion to .active (panel open) so a 1st tap
+   showed nothing moving. markLive is called from showTip (tapped
+   button) and showView (opened view), and hideTip falls back to the
+   currently open view's button. The pink .active background is
+   untouched — .live only drives the inner artwork. */
+function markLive(btn) {
+  document.querySelectorAll(".tool-btn").forEach(b => b.classList.toggle("live", b === btn));
+}
 function showView(name) {
+  state.currentView = name;
   document.querySelectorAll(".panel-view").forEach(v => v.hidden = true);
   const el = $("panel-" + name);
   if (el) el.hidden = false;
   document.querySelectorAll(".tool-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
+  markLive(document.querySelector(`.tool-btn[data-view="${name}"]`));
   if (window.innerWidth <= 620 && name === "rooms") $("sidebar").classList.toggle("open");
   if (name === "admin") renderAdmin();
   if (name === "leaderboard") renderLeaderboard();
@@ -1567,11 +1581,14 @@ function showTip(btn) {
   tipBubble.classList.add("on");
   $("toolbar").classList.add("has-tip");
   state.tipView = btn.dataset.view;
+  markLive(btn); // v23: the tapped icon's artwork starts moving at once (1st tap)
 }
 function hideTip() {
   tipBubble.classList.remove("on");
   $("toolbar").classList.remove("has-tip");
   state.tipView = null;
+  // v23: bubble gone — the open view's button stays live (its artwork keeps moving)
+  markLive(state.currentView ? document.querySelector(`.tool-btn[data-view="${state.currentView}"]`) : null);
 }
 window.addEventListener("resize", () => {
   if (!state.tipView) return;
