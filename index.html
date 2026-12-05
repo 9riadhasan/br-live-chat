@@ -76,24 +76,12 @@
       </div>
       <div class="field">
         <span class="pill-label">Password</span>
-        <input type="password" id="connectPassword" required autocomplete="current-password" aria-label="Password" readonly>
+        <input type="text" id="connectPassword" required autocomplete="current-password" aria-label="Password" readonly>
       </div>
       <div class="auth-btn-row">
         <button type="button" class="pill-btn" id="changeNickBtn">Change</button>
         <button type="submit" class="pill-btn" id="connectBtn">Enter</button>
       </div>
-    </form>
-
-    <!-- Registration (shown after YES on the not-registered confirm) -->
-    <form id="registerForm" class="auth-form" hidden>
-      <div class="auth-titlebar">Create account</div>
-      <p class="hint">নতুন অ্যাকাউন্ট — একই নামে দুজন আইডি খুলতে পারবে না। নামটাই তোমার পরিচয়।</p>
-      <label>নিকনেম *<input type="text" id="regNickname" required maxlength="20" placeholder="যেমন: Riad" autocomplete="username"></label>
-      <label>পাসওয়ার্ড *<input type="password" id="regPassword" required minlength="6" placeholder="কমপক্ষে ৬ অক্ষর" autocomplete="new-password"></label>
-      <label>পাসওয়ার্ড আবার *<input type="password" id="regPassword2" required minlength="6" placeholder="পাসওয়ার্ড আবার লেখো" autocomplete="new-password"></label>
-      <p class="hint">রেজিস্টার করলে তোমার একটি স্থায়ী নম্বর আইডি দেওয়া হবে (যেমন 1)। প্রথম অ্যাকাউন্টটি অ্যাডমিন হবে।</p>
-      <button type="submit" class="primary-btn connect-btn" id="registerBtn">অ্যাকাউন্ট তৈরি করো</button>
-      <button type="button" class="link-btn" id="backToLogin">← লগইনে ফিরে যাও</button>
     </form>
 
     <!-- Profile setup (once, right after registration) -->
@@ -499,6 +487,6 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="smileys.js?v=33"></script>
-<script type="module" src="app.js?v=35"></script>
+<script type="module" src="app.js?v=37"></script>
 </body>
 </html>
