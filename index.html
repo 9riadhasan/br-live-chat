@@ -4,13 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=24">
+<link rel="stylesheet" href="styles.css?v=25">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23d6336c'/><path d='M50 22a26 26 0 0 0-25 33l4 12 13-5a26 26 0 0 0 8 1 26 26 0 0 0 0-41z' fill='white'/><circle cx='38' cy='48' r='5' fill='%23d6336c'/><circle cx='50' cy='48' r='5' fill='%23d6336c'/><circle cx='62' cy='48' r='5' fill='%23d6336c'/></svg>">
 </head>
 <body>
+
+<!-- ================= AVACS SPLASH (v25) =================
+     Orange splash with the interlinked male/female symbols, like the
+     AVACS app entry in Riad's video. Fades out once Firebase auth
+     resolves (JS hides it; 2.5s fallback so it never blocks entry). -->
+<div id="splash" class="splash" aria-hidden="true">
+  <svg class="splash-symbols" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="spMale" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5aa9e6"/><stop offset="55%" stop-color="#1971c2"/><stop offset="100%" stop-color="#0b4f8a"/></linearGradient><linearGradient id="spFemale" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff8fb3"/><stop offset="55%" stop-color="#f0568f"/><stop offset="100%" stop-color="#c2255c"/></linearGradient></defs><ellipse cx="100" cy="118" rx="72" ry="16" fill="#000" opacity=".18"/><g stroke-linecap="round" fill="none"><circle cx="82" cy="112" r="36" stroke="url(#spFemale)" stroke-width="15"/><path d="M82 148v34M65 165h34" stroke="url(#spFemale)" stroke-width="15"/><circle cx="118" cy="76" r="36" stroke="url(#spMale)" stroke-width="15"/><path d="M143 51l24-24M136 27h31v31" stroke="url(#spMale)" stroke-width="15"/></g><path d="M62 92a36 36 0 0 1 22-20" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".55" fill="none"/><path d="M98 56a36 36 0 0 1 22-20" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".55" fill="none"/></svg>
+  <div class="splash-status"><span class="splash-status-fill"></span><span class="splash-status-text">Connecting with server</span></div>
+</div>
 
 <!-- ================= TOP GLOSSY TOOLBAR (classic AVACS style) ================= -->
 <header id="topbar">
@@ -59,11 +68,11 @@
       <div class="auth-titlebar">Registration</div>
       <div class="field">
         <span class="pill-label lav">Your nick</span>
-        <input type="text" id="connectNickname" required maxlength="20" autocomplete="username" aria-label="Your nick">
+        <input type="text" id="connectNickname" required maxlength="20" autocomplete="username" aria-label="Your nick" readonly>
       </div>
       <div class="field">
         <span class="pill-label">Password</span>
-        <input type="password" id="connectPassword" required autocomplete="current-password" aria-label="Password">
+        <input type="password" id="connectPassword" required autocomplete="current-password" aria-label="Password" readonly>
       </div>
       <div class="auth-btn-row">
         <button type="button" class="pill-btn" id="changeNickBtn">Change</button>
@@ -151,15 +160,15 @@
         </div>
       </div>
       <div id="announceBar" class="announce-bar" hidden></div>
+      <!-- v25: green slogan banner (AVACS) — rounded bubble at the top
+           of the chat log, shown in the Lobby. Text measured from Riad's
+           video; bubble #6194a2, text green, "Hi!" black. -->
+      <div id="sloganBanner" class="slogan-banner"><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>
       <div id="chatLog" class="chat-log" aria-live="polite"></div>
       <div id="typingBar" class="typing-bar" hidden></div>
-      <div class="composer">
-        <button id="emojiBtn" class="icon-btn" title="ইমোজি"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>
-        <input id="msgInput" type="text" maxlength="1000" placeholder="মেসেজ লেখো..." autocomplete="off">
-        <label class="icon-btn file-btn" title="ছবি পাঠাও"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><input type="file" id="imgInput" accept="image/*" hidden></label>
-        <button id="sendBtn" class="primary-btn">পাঠাও</button>
-      </div>
-      <div id="emojiPanel" class="emoji-panel" hidden></div>
+      <!-- v25: the inline composer bar is gone (AVACS has none) — the
+           light-blue pencil FAB opens the "Message to chat" popup. -->
+      <button id="composeFab" class="compose-fab" title="মেসেজ লেখো" aria-label="মেসেজ লেখো"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#222"/><path d="M14.5 6.5l3 3" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg></button>
     </section>
 
     <!-- RIGHT: panel views (messages / search / leaderboard / admin / settings / help) -->
@@ -277,6 +286,46 @@
 
 <!-- ================= MODALS ================= -->
 <div id="modalBackdrop" class="modal-backdrop" hidden>
+  <!-- v25: "Message to chat" composer popup (AVACS) — black card, white
+       title, white input with orange border, Send left / Add smiley right.
+       msgInput + sendBtn keep their v24 ids so sendMessage and the
+       typing handlers keep working unchanged. -->
+  <div id="msgModal" class="modal avacs-dialog" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Message to chat</h3>
+    <input id="msgInput" type="text" maxlength="1000" autocomplete="off" aria-label="Message to chat">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="sendBtn" class="avacs-dialog-btn">Send</button>
+      <button id="addSmileyBtn" class="avacs-dialog-btn">Add smiley</button>
+    </div>
+  </div>
+
+  <!-- v25: tap-to-open field dialog (AVACS) — black card, white input
+       with orange border, OK left / Cancel right. Shared by the
+       "Your nick" and "Password" fields of the Registration popup. -->
+  <div id="fieldDialog" class="modal avacs-dialog" hidden>
+    <h3 id="fieldDialogTitle">Enter your nick or ID</h3>
+    <input id="fieldDialogInput" type="text" autocomplete="off">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="fieldDialogOk" class="avacs-dialog-btn">OK</button>
+      <button id="fieldDialogCancel" class="avacs-dialog-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- v25: "Choose smiley" picker (AVACS) — white card, lavender
+       gradient header, grid of redrawn classic smileys, Insert /
+       Close all below. Grid + tooltip are rendered by JS from SMILEYS. -->
+  <div id="smileyModal" class="modal smiley-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose smiley</h3>
+    <div id="smileyGrid" class="smiley-grid"></div>
+    <div id="smileyTip" class="smiley-tip" hidden></div>
+    <div class="modal-actions smiley-actions">
+      <button id="smileyInsertBtn" class="pill-btn">Insert</button>
+      <button id="smileyCloseAllBtn" class="pill-btn">Close all</button>
+    </div>
+  </div>
+
   <!-- Not-registered confirm (classic AVACS style) -->
   <div id="confirmModal" class="modal center" hidden>
     <h3>New user?</h3>
@@ -362,6 +411,7 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script type="module" src="app.js?v=24"></script>
+<script src="smileys.js?v=25"></script>
+<script type="module" src="app.js?v=25"></script>
 </body>
 </html>
