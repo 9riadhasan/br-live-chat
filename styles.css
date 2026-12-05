@@ -506,8 +506,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    twinkles (opacity pulse ~0.9s, measured ≈0.8s in the video) —
    the red crown body never animates. */
 .role-crown { width: 1.2em; height: 1.08em; vertical-align: -0.16em; margin-right: 3px; }
-.role-crown .crown-diamond { animation: diamondBlink .9s ease-in-out infinite; }
-@keyframes diamondBlink { 0%, 100% { opacity: 1; } 50% { opacity: .15; } }
+.role-crown .crown-diamond { animation: diamondBlink .8s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes diamondBlink { 0%, 40% { opacity: 1; transform: scale(1); } 50% { opacity: 0; transform: scale(0.5); } 75% { opacity: 0.8; transform: scale(0.9); } 100% { opacity: 1; transform: scale(1); } }
 /* v31: role picker in the admin user list (same look as .mini-btn). */
 .role-select {
   font: inherit; font-size: 12px; font-weight: 700; color: #333;
