@@ -23,7 +23,7 @@
   --amber: #fff3bf;
   --shadow: 0 2px 10px rgba(0, 0, 0, .18);
   --shadow-lg: 0 10px 32px rgba(0, 0, 0, .28);
-  --toolbar-h: 60px;     /* height of the standalone grey toolbar row */
+  --toolbar-h: 72px;     /* height of the standalone grey toolbar row (balls + room for the M/F capsule hanging below) */
 }
 html, body { height: 100%; }
 body {
@@ -85,7 +85,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    toolbar and the chat log. Sticky just under the header bar. */
 .toolbar {
   display: flex; gap: 8px; align-items: center; justify-content: center;
-  height: var(--toolbar-h); padding: 4px 14px 8px;
+  height: var(--toolbar-h); padding: 4px 14px 20px;
   background: var(--grey-bg);
   position: sticky; top: 60px; z-index: 49;
   overflow: visible;
@@ -116,7 +116,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   transition: transform .12s ease, box-shadow .12s ease;
 }
 /* Raised-glyph emboss: white light on the glyph's top edge, dark shadow below. */
-.tool-btn .ic { width: 26px; height: 26px; filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, .45)) drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
+.tool-btn .ic { width: 38px; height: 38px; filter: drop-shadow(0 -1px 0 rgba(255, 255, 255, .45)) drop-shadow(0 2px 2px rgba(0, 0, 0, .45)); }
 .tool-btn:hover { transform: translateY(-2px); }
 /* 120ms press-down on touch: the ball sinks and darkens, like a real button. */
 .tool-btn:active {
@@ -157,14 +157,14 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .tool-btn::after {
   content: attr(data-tip);
   position: absolute; top: calc(100% + 10px); left: 50%; transform: translateX(-50%) translateY(-3px);
-  background: #fff; color: #222; font-size: 14px; font-weight: 600;
-  padding: 7px 14px; border-radius: 12px; white-space: nowrap;
+  background: #fff; color: #222; font-size: 18px; font-weight: 700;
+  padding: 10px 16px; border-radius: 20px; white-space: nowrap;
   box-shadow: var(--shadow-lg); opacity: 0; pointer-events: none;
   transition: opacity .12s ease, transform .12s ease; z-index: 80;
 }
 .tool-btn::before {
   content: ""; position: absolute; top: calc(100% + 4px); left: 50%;
-  transform: translateX(-50%); border: 6px solid transparent; border-bottom-color: #fff;
+  transform: translateX(-50%); border: 7px solid transparent; border-bottom-color: #fff;
   opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 80;
 }
 .tool-btn:hover::after, .tool-btn:hover::before,
@@ -278,31 +278,37 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .chat-head strong { font-size: 16px; }
 .chat-head-actions { display: flex; gap: 6px; align-items: center; }
-/* Live online male/female counts: BIG badges at the far right end of
-   the toolbar row, exactly like the reference's blue "8" / pink "4" —
-   a blue circle with the pink pill overlapping its lower right.
-   They sit AFTER the 8th icon IN THE FLEX FLOW (never absolutely
-   positioned over the Help button — v16's floating badges covered it).
-   pointer-events: none so they never block tapping Help. */
-.mf-badges { display: flex; align-items: flex-start; flex: none; align-self: center; margin-left: -14px; pointer-events: none; position: relative; z-index: 5; }
-.mf-badge {
-  color: #fff; font-weight: 800; text-align: center;
-  border: 1px solid rgba(255, 255, 255, .4);
+/* Live online male/female counts: ONE split capsule like the AVACS video —
+   a single pill, left half blue (male) / right half pink (female) with a
+   diagonal split and black bold numbers. It sits IN THE FLEX FLOW after
+   Help with a negative left margin, overlapping Help's bottom-right rim
+   (the "?" stays fully visible) and hanging slightly below the ball row.
+   pointer-events: none so it never blocks tapping Help. */
+.mf-badges {
+  display: flex; flex: none; align-self: flex-end;
+  width: 60px; height: 28px; margin-left: -42px; margin-bottom: -20px;
+  border-radius: 14px; overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, .45);
   box-shadow:
-    inset 0 2px 2px rgba(255, 255, 255, .6),
+    inset 0 2px 2px rgba(255, 255, 255, .55),
     inset 0 -3px 5px rgba(0, 0, 0, .22),
     0 2px 6px rgba(0, 0, 0, .5);
+  pointer-events: none; position: relative; z-index: 5;
 }
+.mf-half {
+  flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center;
+  color: #111; font-weight: 800; font-size: 17px; line-height: 1;
+}
+/* Diagonal split: the blue half is wider at the top, narrower at the
+   bottom (its right edge slants down-left), like the video. */
 .mf-male {
-  width: 42px; height: 42px; border-radius: 50%;
-  font-size: 20px; line-height: 40px;
-  background: radial-gradient(circle at 35% 28%, #8fd0f7 0%, #3aa5e8 45%, #1f8ae0 70%, #1573c2 100%);
+  background: linear-gradient(180deg, #8fd0f7 0%, #3aa5e8 55%, #1573c2 100%);
+  clip-path: polygon(0 0, 100% 0, 78% 100%, 0 100%);
+  margin-right: -8px; padding-right: 6px; position: relative; z-index: 1;
 }
 .mf-female {
-  min-width: 50px; height: 32px; padding: 0 10px; border-radius: 16px;
-  font-size: 19px; line-height: 30px;
-  background: radial-gradient(circle at 35% 28%, #ffb1cd 0%, #f0568f 55%, #d6336c 100%);
-  margin-left: -12px; margin-top: 14px; position: relative; z-index: 1;
+  background: linear-gradient(180deg, #ffb1cd 0%, #f0568f 55%, #d6336c 100%);
+  padding-left: 6px;
 }
 /* Own profile card in the Profile panel + its inbox entry. */
 .my-profile { text-align: center; padding: 6px 0 2px; }
@@ -583,7 +589,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
-  :root { --toolbar-h: 52px; }
+  :root { --toolbar-h: 64px; }
   #appView .layout { grid-template-columns: 210px minmax(0, 1fr); }
   .panel {
     position: fixed; right: 0; top: calc(60px + var(--toolbar-h)); bottom: 0; width: min(330px, 92vw);
@@ -593,21 +599,16 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .panel-close { display: block; }
   .logo { font-size: 18px; }
   #topbar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
-  /* The toolbar is its own full-width grey row (see the base rule) —
-     on phones the 8 buttons grow/shrink to fill it, and the M/F badges
-     sit AFTER the 8th icon IN THE FLOW, so all 8 buttons stay fully
-     visible with no cutoff and no horizontal scroll — at 360px, 320px
-     and wider alike (the reference fits all 8 the same way). The
-     admin shield is in the header bar now, so it is not part of
-     this row. Fit: at 360px the buttons flex to ~29px each and the
-     badges take ~70px; at 320px the buttons shrink to ~24px. */
-  .toolbar { justify-content: center; gap: 4px; padding: 4px 10px 8px; }
-  .toolbar .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: auto; aspect-ratio: 1; max-width: 52px; }
-  .toolbar .tool-btn .ic { width: 58%; height: auto; }
-  /* M/F badges: in flow after Help (never floating over it). */
-  .mf-badges { position: static; margin-left: -10px; }
-  .mf-male { width: 38px; height: 38px; font-size: 18px; line-height: 36px; }
-  .mf-female { min-width: 46px; height: 30px; font-size: 17px; line-height: 28px; margin-top: 12px; }
+  /* v20 — AVACS size on phones (measured from Riad's video: balls
+     ~78 video px = ~39 CSS px, artwork ~80% fill). Fixed 38px balls
+     with 30px artwork, 3px gaps; the split M/F capsule sits in flow
+     after Help (base rule: -42px margin, hanging below the row).
+     Fit at 360px: 8x38 + 7x3 gaps + capsule (60 - 42 overlap + 3 gap)
+     = 346px total, centred — all 8 balls + capsule fit, Help "?"
+     fully visible. */
+  .toolbar { justify-content: center; gap: 3px; padding: 4px 6px 20px; }
+  .toolbar .tool-btn { flex: none; width: 38px; height: 38px; }
+  .toolbar .tool-btn .ic { width: 30px; height: 30px; }
   .me #meName { display: none; }
   .chat-log { font-size: 15px; padding: 10px 12px; }
 }
@@ -635,9 +636,14 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .modal { padding: 20px 16px; }
   .dm-log { height: 280px; }
 }
-/* Very narrow phones: shrink the count badges a little. */
-@media (max-width: 480px) {
-  #topbar { padding: 6px 8px; }
-  .mf-male { width: 36px; height: 36px; font-size: 17px; line-height: 34px; }
-  .mf-female { min-width: 44px; height: 28px; font-size: 16px; line-height: 26px; margin-top: 12px; }
+/* Very narrow phones: shrink the whole toolbar row so 8 balls +
+   the capsule still fit one row at 320px:
+   8x32 + 7x2 gaps + capsule (52 - 34 overlap + 2 gap) = 290px. */
+@media (max-width: 380px) {
+  :root { --toolbar-h: 56px; }
+  .toolbar { gap: 2px; padding: 4px 4px 18px; }
+  .toolbar .tool-btn { width: 32px; height: 32px; }
+  .toolbar .tool-btn .ic { width: 25px; height: 25px; }
+  .mf-badges { width: 52px; height: 24px; margin-left: -34px; margin-bottom: -18px; border-radius: 12px; }
+  .mf-half { font-size: 15px; }
 }
