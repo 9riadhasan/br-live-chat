@@ -525,13 +525,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Guest mode: the composer is read-only until login */
 #msgInput[readonly] { background: #e9e9e9; color: #777; cursor: pointer; }
 .composer .primary-btn { padding: 10px 18px; flex: none; }
-.emoji-panel {
-  position: absolute; bottom: 66px; left: 12px; z-index: 20;
-  background: #fff; border: 1px solid var(--border); border-radius: 12px;
-  padding: 10px; box-shadow: var(--shadow-lg); max-width: 320px;
-}
-.emoji-panel span { font-size: 22px; cursor: pointer; padding: 3px; border-radius: 6px; }
-.emoji-panel span:hover { background: #f0f0f0; }
 
 /* ---------- Right panel ---------- */
 .panel { background: #fff; border-left: 1px solid var(--border); overflow-y: auto; padding: 16px 14px; }
@@ -820,3 +813,136 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .mf-badges { width: 52px; height: 24px; margin-left: -34px; margin-bottom: -18px; border-radius: 12px; }
   .mf-half { font-size: 15px; }
 }
+
+/* ============================================================
+   v25 — AVACS app-entry, login dialogs, popup composer,
+   smiley picker, blue message rows. All colours/sizes measured
+   from Riad's second video (720x1600, ~96s):
+   splash orange #f65800; banner + latest-row bar #6194a2 (the
+   teal-slate the video shows — the app's popups dim the screen,
+   so this is the colour as Riad sees it); banner text green
+   #4a8c6c; name teal #00ad8d (video); dialog orange border
+   #f5820d; picker header lavender #d4d5fe → #8f89c5.
+   NOTE on the dim: in the video the chat behind an open popup
+   looks grey because AVACS dims it (~32% black over white: white
+   #fdfdfd × 0.68 = #adadad, and the light sky-blue bar #91ddee ×
+   0.68 = #6194a2 — the measured values confirm this exactly).
+   Our chat is already grey #b9b9b9, so it reads like the video's
+   dimmed state without adding a real dim layer.
+   ============================================================ */
+
+/* --- Splash (orange, interlinked male/female symbols) --- */
+.splash {
+  position: fixed; inset: 0; z-index: 400;
+  background: #f65800;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  transition: opacity .35s ease;
+}
+.splash.hide { opacity: 0; pointer-events: none; }
+.splash[hidden] { display: none; }
+.splash-symbols { width: min(240px, 60vw); height: auto; filter: drop-shadow(0 10px 18px rgba(0, 0, 0, .35)); }
+.splash-status {
+  position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%);
+  width: min(320px, 84vw); background: #fff; border-radius: 20px;
+  padding: 10px 16px; font-weight: 700; font-size: 15px; color: #111; text-align: center;
+  overflow: hidden; box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+}
+.splash-status-fill {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 22%;
+  background: #1971c2; opacity: .85;
+}
+.splash-status-text { position: relative; }
+
+/* --- Green slogan banner at the top of the chat log (Lobby) --- */
+.slogan-banner {
+  background: #6194a2; color: #4a8c6c;
+  font-weight: 700; font-size: 16px; line-height: 1.35;
+  padding: 10px 16px; margin: 10px 14px 0; border-radius: 18px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25), inset 0 1px 0 rgba(255, 255, 255, .25);
+}
+.slogan-banner b { color: #111; }
+
+/* --- Pencil compose FAB (light-blue circle, bottom-right of chat) --- */
+.compose-fab {
+  position: absolute; right: 16px; bottom: 16px; z-index: 30;
+  width: 56px; height: 56px; border-radius: 50%;
+  border: 1px solid #4a90b8;
+  background: radial-gradient(circle at 35% 30%, #cfeefb 0%, #7ec8e3 55%, #4a90c2 100%);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35), inset 0 2px 3px rgba(255, 255, 255, .8);
+  display: flex; align-items: center; justify-content: center;
+}
+.compose-fab svg { width: 26px; height: 26px; }
+.compose-fab:active { transform: scale(.94); }
+
+/* --- AVACS black dialogs ("Message to chat", field dialogs) ---
+   Black rounded card, white bold title (left), white input with an
+   orange border, white buttons: left action / right action. */
+.avacs-dialog { background: #111; border-color: #000; }
+.avacs-dialog h3 {
+  background: none; box-shadow: none; text-shadow: none;
+  margin: 0 0 12px; padding: 0; border-radius: 0;
+  color: #fff; text-align: left; justify-content: flex-start;
+  font-size: 18px;
+}
+.avacs-dialog input[type="text"], .avacs-dialog input[type="password"] {
+  width: 100%; background: #fff; color: #111;
+  border: 2px solid #f5820d; border-radius: 6px;
+  padding: 12px; font-size: 16px; font-weight: 600;
+}
+.avacs-dialog input[type="text"]:focus, .avacs-dialog input[type="password"]:focus {
+  border-color: #f5820d; box-shadow: 0 0 0 3px rgba(245, 130, 13, .3); outline: none;
+}
+.avacs-dialog-actions { justify-content: space-between; flex-wrap: nowrap; }
+.avacs-dialog-btn {
+  padding: 10px 22px; border: 1px solid #999; border-radius: 6px;
+  background: linear-gradient(#ffffff, #e8e8e8);
+  color: #111; font-size: 15px; font-weight: 700;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .4);
+}
+.avacs-dialog-btn:hover { filter: brightness(1.04); }
+.avacs-dialog-btn:active { transform: translateY(1px); }
+
+/* --- "Choose smiley" picker ---
+   White card; the header is a full-width lavender gradient bar
+   (like the video); grid flows left-to-right in SMILEYS order;
+   Insert / Close all are silver pills hanging below the card. */
+.smiley-modal { max-width: 430px; }
+.smiley-modal h3 {
+  margin: 0 -20px 12px; padding: 12px 16px; border-radius: 22px 22px 0 0;
+  background: linear-gradient(#d4d5fe 0%, #a9a8f5 55%, #8f89c5 100%);
+}
+.smiley-grid {
+  display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
+}
+.smiley-cell {
+  width: 40px; height: 40px; flex: none; padding: 3px;
+  background: none; border: 2px solid transparent; border-radius: 8px;
+  cursor: pointer; line-height: 0;
+}
+.smiley-cell:hover { background: #f0f0f0; }
+.smiley-cell.selected { border-color: #1971c2; background: #e7f5ff; }
+.smiley-cell svg { width: 100%; height: 100%; display: block; }
+.smiley-tip {
+  position: absolute; z-index: 5; pointer-events: none; white-space: nowrap;
+  background: #fff; border: 1px solid #999; border-radius: 8px;
+  padding: 3px 10px; font-weight: 700; font-size: 14px; color: #111;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, .3);
+}
+.smiley-actions { margin: 14px -4px -30px; }
+
+/* --- v25 message rows (AVACS): plain rows on grey; ONLY the latest
+   row gets the full-width rounded teal bar (#6194a2). No colon after
+   the name, no timestamp — exactly like the video rows
+   ("👑Riad Hi"). System lines split: name in its colour, the
+   bracket part in black, upright (not italic). --- */
+.chat-log .line.latest {
+  background: #6194a2; border-radius: 16px; padding: 6px 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+.chat-log .line.latest:hover { background: #6194a2; }
+.chat-log .sys { color: #111; font-style: normal; }
+.chat-log .sys .sys-rest { color: #111; }
+.chat-log .smiley, .dm-log .smiley {
+  width: 1.3em; height: 1.3em; vertical-align: -0.3em; display: inline-block;
+}
+.chat-log .smiley svg, .dm-log .smiley svg { width: 100%; height: 100%; display: block; }
