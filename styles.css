@@ -23,6 +23,7 @@
   --amber: #fff3bf;
   --shadow: 0 2px 10px rgba(0, 0, 0, .18);
   --shadow-lg: 0 10px 32px rgba(0, 0, 0, .28);
+  --toolbar-h: 60px;     /* height of the standalone grey toolbar row */
 }
 html, body { height: 100%; }
 body {
@@ -67,7 +68,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   background: linear-gradient(#4a4a4a, #232323 55%, #171717);
   color: #fff; position: sticky; top: 0; z-index: 50;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .45);
-  border-bottom: 1px solid #000;
+  /* Grey divider, not black — no dark line under the header bar. */
+  border-bottom: 1px solid #8d8d8d;
 }
 .logo {
   font-size: 22px; font-weight: 800; letter-spacing: .5px; white-space: nowrap;
@@ -77,8 +79,17 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   background: linear-gradient(#ff8fb3, #ff5c8a);
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
-.toolbar { display: flex; gap: 8px; flex: 1; overflow-x: auto; scrollbar-width: none; padding: 2px 0; position: relative; }
-.toolbar::-webkit-scrollbar { display: none; }
+/* The toolbar is its own row below the dark header bar, sitting
+   directly on the room grey — exactly like AVACS: the round options
+   sit on the room's colour, with NO dark/black band between the
+   toolbar and the chat log. Sticky just under the header bar. */
+.toolbar {
+  display: flex; gap: 8px; align-items: center; justify-content: center;
+  height: var(--toolbar-h); padding: 4px 14px 8px;
+  background: var(--grey-bg);
+  position: sticky; top: 60px; z-index: 49;
+  overflow: visible;
+}
 
 /* Strong 3D glass balls, like AVACS's shiny toolbar: a bright white
    highlight at the top (glass-dome sheen across the top half), a darker
@@ -144,9 +155,12 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   opacity: 0; pointer-events: none; transition: opacity .12s ease; z-index: 80;
 }
 .tool-btn:hover::after, .tool-btn:hover::before,
-.tool-btn:focus-visible::after, .tool-btn:focus-visible::before {
+.tool-btn:focus-visible::after, .tool-btn:focus-visible::before,
+.tool-btn.show-tip::after, .tool-btn.show-tip::before {
   opacity: 1; transform: translateX(-50%) translateY(0);
 }
+/* Two-tap name bubble (AVACS style): the same white rounded bubble,
+   shown on the first tap via the .show-tip class (see app.js). */
 /* unread-count badge: shared look, positioned on the toolbar button */
 .badge {
   background: linear-gradient(#ff6b6b, var(--red)); color: #fff;
@@ -200,10 +214,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .file-btn { display: inline-flex; align-items: center; }
 
 /* ---------- Views / layout ---------- */
-.view { min-height: calc(100vh - 60px); }
+.view { min-height: calc(100vh - 60px - var(--toolbar-h)); }
 #appView .layout {
   display: grid; grid-template-columns: 258px minmax(0, 1fr) 302px;
-  height: calc(100vh - 60px);
+  height: calc(100vh - 60px - var(--toolbar-h));
 }
 .sidebar {
   background: var(--grey-panel); border-right: 1px solid var(--border);
@@ -254,10 +268,9 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Live online male/female counts: BIG badges at the far right end of
    the toolbar row, exactly like the reference's blue "8" / pink "4" —
    a blue circle with the pink pill overlapping its lower right.
-   On desktop they sit right after the Help button (overlapping its
-   right edge); on phones they float over the toolbar's right corner
-   (see the ≤900px rule). pointer-events: none so they never block
-   tapping the Help button underneath. */
+   They sit AFTER the 8th icon IN THE FLEX FLOW (never absolutely
+   positioned over the Help button — v16's floating badges covered it).
+   pointer-events: none so they never block tapping Help. */
 .mf-badges { display: flex; align-items: flex-start; flex: none; align-self: center; margin-left: -14px; pointer-events: none; position: relative; z-index: 5; }
 .mf-badge {
   color: #fff; font-weight: 800; text-align: center;
@@ -557,26 +570,31 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
+  :root { --toolbar-h: 52px; }
   #appView .layout { grid-template-columns: 210px minmax(0, 1fr); }
   .panel {
-    position: fixed; right: 0; top: 60px; bottom: 0; width: min(330px, 92vw);
+    position: fixed; right: 0; top: calc(60px + var(--toolbar-h)); bottom: 0; width: min(330px, 92vw);
     z-index: 60; box-shadow: var(--shadow-lg);
   }
   .panel[hidden-panel] { display: none; }
   .panel-close { display: block; }
   .logo { font-size: 18px; }
   #topbar { gap: 10px; padding: 6px 10px; flex-wrap: wrap; }
-  /* The toolbar gets its own full-width row and the buttons grow/shrink
-     to fill it, so ALL 8 buttons always fit in one row with no cutoff
-     and no horizontal scroll — at 360px, 320px and wider alike (the
-     reference fits all 8 the same way). The admin shield is in the
-     header bar now, so it is not part of this row. */
-  .toolbar { order: 3; flex-basis: 100%; justify-content: center; gap: 4px; overflow-x: visible; }
+  /* The toolbar is its own full-width grey row (see the base rule) —
+     on phones the 8 buttons grow/shrink to fill it, and the M/F badges
+     sit AFTER the 8th icon IN THE FLOW, so all 8 buttons stay fully
+     visible with no cutoff and no horizontal scroll — at 360px, 320px
+     and wider alike (the reference fits all 8 the same way). The
+     admin shield is in the header bar now, so it is not part of
+     this row. Fit: at 360px the buttons flex to ~29px each and the
+     badges take ~70px; at 320px the buttons shrink to ~24px. */
+  .toolbar { justify-content: center; gap: 4px; padding: 4px 10px 8px; }
   .toolbar .tool-btn { flex: 1 1 0; min-width: 0; width: auto; height: auto; aspect-ratio: 1; max-width: 52px; }
   .toolbar .tool-btn .ic { width: 58%; height: auto; }
-  /* The M/F badges float over the toolbar's right corner here (out of
-     the flex flow, so the 8 buttons still fill the whole row). */
-  .mf-badges { position: absolute; right: 0; top: -6px; margin-left: 0; }
+  /* M/F badges: in flow after Help (never floating over it). */
+  .mf-badges { position: static; margin-left: -10px; }
+  .mf-male { width: 38px; height: 38px; font-size: 18px; line-height: 36px; }
+  .mf-female { min-width: 46px; height: 30px; font-size: 17px; line-height: 28px; margin-top: 12px; }
   .me #meName { display: none; }
   .chat-log { font-size: 15px; padding: 10px 12px; }
 }
@@ -584,7 +602,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #appView .layout { grid-template-columns: 1fr; }
   .sidebar { display: none; }
   .sidebar.open {
-    display: block; position: fixed; left: 0; top: 60px; bottom: 0;
+    display: block; position: fixed; left: 0; top: calc(60px + var(--toolbar-h)); bottom: 0;
     width: min(280px, 85vw); z-index: 60; box-shadow: var(--shadow-lg);
   }
   #topbar { gap: 8px; }
