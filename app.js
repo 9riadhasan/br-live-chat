@@ -232,17 +232,50 @@ function showPanel() {
 $("panelClose").addEventListener("click", hidePanel);
 
 /* ---------- Modals ---------- */
-function openModal(id) {
+/* v33: modals stack — the search flow opens a profile popup OVER
+   the results, and field dialogs open OVER the search form, so a
+   modal can sit on top of another instead of always replacing it.
+   openModal(id) still closes everything (single modal, as before);
+   openModal(id, {stack:true}) keeps the ones already open.
+   closeTopModal closes only the top one (the X on a stacked popup
+   reveals the modal underneath); closeModals closes them all.
+   After the last modal closes, the Search button loses its active
+   state and the live artwork falls back to the open panel's button. */
+let modalStack = [];
+function openModal(id, opts = {}) {
+  if (!opts.stack) {
+    document.querySelectorAll(".modal").forEach(m => m.hidden = true);
+    modalStack = [];
+  }
   $("modalBackdrop").hidden = false;
-  document.querySelectorAll(".modal").forEach(m => m.hidden = true);
   $(id).hidden = false;
+  modalStack.push(id);
+  refreshModalLive();
+}
+function closeTopModal() {
+  const id = modalStack.pop();
+  if (id) $(id).hidden = true;
+  if (!modalStack.length) $("modalBackdrop").hidden = true;
+  refreshModalLive();
 }
 function closeModals() {
   $("modalBackdrop").hidden = true;
   document.querySelectorAll(".modal").forEach(m => m.hidden = true);
+  modalStack = [];
+  refreshModalLive();
+}
+function anySearchModalOpen() {
+  return ["searchByModal", "searchFormModal", "searchResultsModal", "searchProfileModal", "optionDialog", "ageDialog"]
+    .some(id => { const el = $(id); return el && !el.hidden; });
+}
+function refreshModalLive() {
+  const searchBtn = document.querySelector('.tool-btn[data-view="search"]');
+  if (searchBtn) searchBtn.classList.toggle("active", anySearchModalOpen());
+  markLive(state.currentView ? document.querySelector(`.tool-btn[data-view="${state.currentView}"]`) : null);
 }
 $("modalBackdrop").addEventListener("click", (e) => {
-  if (e.target === $("modalBackdrop") || e.target.closest("[data-close]")) closeModals();
+  if (e.target === $("modalBackdrop")) closeModals();
+  else if (e.target.closest("[data-close]")) closeTopModal();
 });
 
 /* ---------- Guest mode: the login form is a popup over the live chat ----------
@@ -385,6 +418,7 @@ async function register(nickname, password) {
     const profile = {
       uid, userId, brId, nickname, email,
       gender: "", country: "Bangladesh", color: "#d6336c", bio: "",
+      age: null, city: "", // v33: optional — feeds the AVACS search filters
       avatarUrl: "", status: "online", role: "user",
       banned: false, suspendedUntil: null,
       online: true, lastSeen: serverTimestamp(),
@@ -687,6 +721,8 @@ function showProfileSetup() {
   $("setupColor").value = p.color || "#d6336c";
   $("setupCountry").value = p.country || "Bangladesh";
   $("setupGender").value = p.gender || "";
+  $("setupAge").value = p.age ?? "";
+  $("setupCity").value = p.city || "";
   $("setupStatus").value = p.status || "online";
   $("setupBio").value = p.bio || "";
   $("setupAvatarFile").value = "";
@@ -697,6 +733,7 @@ $("profileSetupForm").addEventListener("submit", async (e) => {
   const updates = {
     avatarUrl: setupAvatar, color: $("setupColor").value,
     country: $("setupCountry").value, gender: $("setupGender").value || "",
+    age: parseAge($("setupAge").value), city: $("setupCity").value.trim(),
     status: $("setupStatus").value, bio: $("setupBio").value.trim()
   };
   const file = $("setupAvatarFile").files[0];
@@ -746,6 +783,7 @@ function fillProfileForm() {
   const p = state.profile; if (!p) return;
   $("pfNickname").value = p.nickname; $("pfColor").value = p.color || "#d6336c";
   $("pfCountry").value = p.country || "Bangladesh"; $("pfGender").value = p.gender || "";
+  $("pfAge").value = p.age ?? ""; $("pfCity").value = p.city || "";
   $("pfStatus").value = p.status || "online"; $("pfBio").value = p.bio || "";
   $("pfAvatarPreview").src = avatarOf(p);
 }
@@ -753,6 +791,7 @@ $("profileForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const updates = {
     color: $("pfColor").value, country: $("pfCountry").value, gender: $("pfGender").value || "",
+    age: parseAge($("pfAge").value), city: $("pfCity").value.trim(),
     status: $("pfStatus").value, bio: $("pfBio").value.trim()
   };
   const file = $("pfAvatar").files[0];
@@ -1100,24 +1139,44 @@ $("smileyCloseAllBtn").addEventListener("click", () => { selectedSmiley = null; 
    white orange-bordered input; OK writes the value back into the
    popup field. The fields are readonly so the phone keyboard never
    opens directly on them. */
+/* v33: the field dialog is now generic — besides writing into a
+   target input (login fields), it takes an onOk callback and custom
+   button labels (e.g. "Find"/"Close" for the user-ID lookup,
+   "Apply"/"Cancel" for the search fields). The callback owns what
+   happens next (it closes the dialog itself or opens the next
+   modal); the plain target case still closes it here. The dialog
+   stacks over the modal that opened it (search form / Search by). */
 let fieldDialogTarget = null;
-function openFieldDialog({ title, type, target }) {
-  fieldDialogTarget = target;
+let fieldDialogCb = null;
+function openFieldDialog({ title, type, target, value, okLabel, cancelLabel, onOk }) {
+  fieldDialogTarget = target || null;
+  fieldDialogCb = onOk || null;
   $("fieldDialogTitle").textContent = title;
   const input = $("fieldDialogInput");
-  input.type = type;
-  input.value = target.value;
-  openModal("fieldDialog");
+  input.type = type || "text";
+  input.value = value !== undefined ? value : (target ? target.value : "");
+  $("fieldDialogOk").textContent = okLabel || "OK";
+  $("fieldDialogCancel").textContent = cancelLabel || "Cancel";
+  openModal("fieldDialog", { stack: true });
   input.focus();
   input.select();
 }
 $("connectNickname").addEventListener("click", () => openFieldDialog({ title: "Enter your nick or ID", type: "text", target: $("connectNickname") }));
 $("connectPassword").addEventListener("click", () => openFieldDialog({ title: "Enter password", type: "password", target: $("connectPassword") }));
 $("fieldDialogOk").addEventListener("click", () => {
-  if (fieldDialogTarget) fieldDialogTarget.value = $("fieldDialogInput").value;
-  closeModals();
+  const v = $("fieldDialogInput").value;
+  const cb = fieldDialogCb, target = fieldDialogTarget;
+  fieldDialogCb = null; fieldDialogTarget = null;
+  $("fieldDialogOk").textContent = "OK"; $("fieldDialogCancel").textContent = "Cancel";
+  if (cb) { cb(v); return; } // callback manages the next step (close / next modal)
+  if (target) target.value = v;
+  closeTopModal();
 });
-$("fieldDialogCancel").addEventListener("click", closeModals);
+$("fieldDialogCancel").addEventListener("click", () => {
+  fieldDialogCb = null; fieldDialogTarget = null;
+  $("fieldDialogOk").textContent = "OK"; $("fieldDialogCancel").textContent = "Cancel";
+  closeTopModal();
+});
 $("fieldDialogInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("fieldDialogOk").click(); });
 
 /* ---------- Create room ---------- */
@@ -1272,19 +1331,260 @@ async function reportUser(u) {
   closeModals(); toast("রিপোর্ট পাঠানো হয়েছে। অ্যাডমিন দেখবে।");
 }
 
-/* ---------- Search ---------- */
-$("userSearch").addEventListener("input", async (e) => {
-  const q = e.target.value.trim().toLowerCase();
-  if (q.length < 2) { $("searchResults").innerHTML = ""; return; }
-  const all = Object.values(state.usersById);
-  const qnum = q.replace(/^br[\s-]?/i, "").trim(); // "1" — and "BR 1" still finds the user too
-  const hits = all.filter(u =>
-    u.nickname.toLowerCase().includes(q)
-    || (u.brId || "").toLowerCase().includes(q)
-    || (u.userId != null && String(u.userId).includes(qnum)));
-  $("searchResults").innerHTML = hits.map(userRow).join("") || "<li>কাউকে পাওয়া যায়নি।</li>";
-  bindUserRows($("searchResults"));
+/* ============================================================
+   v33 — AVACS SEARCH (measured from Riad's video 5, ~36s):
+   Search button (2nd tap) → "Search by" popup (By nick data /
+   By user ID — ONLY these two, no operator, no GPS per Riad)
+   → Search form (Nick / Gender / Age / Country/region / City /
+   Photo / Status) → Search results (nick | age | count, Next /
+   Info, 20 per page) → profile popup (menu mapped only to what
+   our app has). The old simple nick/ID panel is gone.
+   ============================================================ */
+function parseAge(v) {
+  if (v === "" || v == null) return null;
+  const n = parseInt(v, 10);
+  if (isNaN(n)) return null;
+  return Math.min(120, Math.max(1, n));
+}
+/* A "photo" in AVACS is a photo the user uploaded themself. Our
+   users get a generated DiceBear avatar at setup — that is NOT a
+   photo; a real photo would be a Storage upload (none exists yet,
+   Storage is off). So "With photo" honestly returns nobody today,
+   and "Without photo" returns everyone. */
+function hasPhoto(u) { return !!(u.avatarUrl && !u.avatarUrl.includes("dicebear.com")); }
+
+const searchState = {
+  by: "nick",           // "nick" | "id" — the Search-by choice
+  selField: "nick",     // selected row in the Search form
+  filters: { nick: "", gender: "", ageFrom: null, ageTo: null, country: "", city: "", photo: "any", status: "any" },
+  results: [], page: 0, selectedUid: null,
+  profileUid: null, profileAction: "dm"
+};
+const SEARCH_PAGE_SIZE = 20;
+
+function openSearchByModal() {
+  document.querySelectorAll("#searchByModal .search-opt").forEach(b =>
+    b.classList.toggle("selected", b.dataset.searchBy === searchState.by));
+  openModal("searchByModal");
+  markLive(document.querySelector('.tool-btn[data-view="search"]'));
+  refreshModalLive();
+}
+document.querySelectorAll("#searchByModal .search-opt").forEach(b => b.addEventListener("click", () => {
+  searchState.by = b.dataset.searchBy;
+  document.querySelectorAll("#searchByModal .search-opt").forEach(x => x.classList.toggle("selected", x === b));
+}));
+$("searchByChooseBtn").addEventListener("click", () => {
+  closeModals();
+  if (searchState.by === "id") {
+    openFieldDialog({ title: "Enter user ID", type: "text", okLabel: "Find", cancelLabel: "Close", onOk: (v) => {
+      const n = parseInt(String(v).trim(), 10);
+      const u = !isNaN(n) ? findUserById(n) : null;
+      closeTopModal();
+      if (!u) return toast("User not found");
+      openSearchProfile(u);
+    }});
+  } else {
+    renderSearchForm();
+    openModal("searchFormModal");
+  }
 });
+function findUserById(n) {
+  return Object.values(state.usersById).find(u => u.userId === n || u.brId === String(n)) || null;
+}
+
+/* ---------- Search form ---------- */
+const SEARCH_FIELDS = [
+  { key: "nick", label: "Nick" },
+  { key: "gender", label: "Gender" },
+  { key: "age", label: "Age" },
+  { key: "country", label: "Country/region" },
+  { key: "city", label: "City" },
+  { key: "photo", label: "Photo" },
+  { key: "status", label: "Status" }
+];
+function searchFilterDisplay(field) {
+  const f = searchState.filters;
+  switch (field) {
+    case "nick": return f.nick || "";
+    case "gender": return f.gender === "male" ? "Male" : f.gender === "female" ? "Female" : f.gender === "other" ? "Other" : "Any";
+    case "age": return (f.ageFrom == null && f.ageTo == null) ? "Any"
+      : (f.ageFrom != null && f.ageTo != null) ? `${f.ageFrom}–${f.ageTo}`
+      : f.ageFrom != null ? `${f.ageFrom}+` : `≤ ${f.ageTo}`;
+    case "country": return f.country || "Any";
+    case "city": return f.city || "Any";
+    case "photo": return f.photo === "with" ? "With photo" : f.photo === "without" ? "Without photo" : "Does not matter";
+    case "status": return f.status === "online" ? "Online" : f.status === "offline" ? "Offline" : "Any";
+  }
+  return "";
+}
+function renderSearchForm() {
+  $("searchFormRows").innerHTML = SEARCH_FIELDS.map(f => `
+    <button class="search-form-row ${searchState.selField === f.key ? "selected" : ""}" data-field="${f.key}">
+      <span class="sf-label">${f.label}</span><span class="sf-value">${esc(searchFilterDisplay(f.key))}</span></button>`).join("");
+  $("searchFormRows").querySelectorAll(".search-form-row").forEach(row => row.addEventListener("click", () => {
+    searchState.selField = row.dataset.field;
+    renderSearchForm();
+    openSearchFieldDialog(row.dataset.field);
+  }));
+}
+function openSearchFieldDialog(field) {
+  const f = searchState.filters;
+  if (field === "nick") openFieldDialog({ title: "Nick or its part", type: "text", value: f.nick, okLabel: "Apply", onOk: (v) => { f.nick = v.trim(); renderSearchForm(); closeTopModal(); } });
+  else if (field === "country") openFieldDialog({ title: "Country/region or its part", type: "text", value: f.country, okLabel: "Apply", onOk: (v) => { f.country = v.trim(); renderSearchForm(); closeTopModal(); } });
+  else if (field === "city") openFieldDialog({ title: "City or its part", type: "text", value: f.city, okLabel: "Apply", onOk: (v) => { f.city = v.trim(); renderSearchForm(); closeTopModal(); } });
+  else if (field === "gender") openOptionDialog({ title: "Gender", options: [{ value: "", label: "Any" }, { value: "male", label: "Male" }, { value: "female", label: "Female" }, { value: "other", label: "Other" }], onPick: (v) => { f.gender = v; renderSearchForm(); closeTopModal(); } });
+  else if (field === "photo") openOptionDialog({ title: "Photo", options: [{ value: "any", label: "Does not matter" }, { value: "with", label: "With photo" }, { value: "without", label: "Without photo" }], onPick: (v) => { f.photo = v; renderSearchForm(); closeTopModal(); } });
+  else if (field === "status") openOptionDialog({ title: "Status", options: [{ value: "any", label: "Any" }, { value: "online", label: "Online" }, { value: "offline", label: "Offline" }], onPick: (v) => { f.status = v; renderSearchForm(); closeTopModal(); } });
+  else if (field === "age") openAgeDialog();
+}
+$("searchFormChangeBtn").addEventListener("click", () => { closeModals(); openSearchByModal(); });
+$("searchFormSearchBtn").addEventListener("click", () => { closeModals(); openSearchResults(); });
+
+/* ---------- Generic option-list dialog (black card) ---------- */
+let optionDialogCb = null;
+function openOptionDialog({ title, options, onPick }) {
+  optionDialogCb = onPick || null;
+  $("optionDialogTitle").textContent = title;
+  $("optionDialogList").innerHTML = options.map(o =>
+    `<button data-value="${esc(o.value)}">${esc(o.label)}</button>`).join("");
+  $("optionDialogList").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    const cb = optionDialogCb; optionDialogCb = null;
+    if (cb) cb(b.dataset.value);
+  }));
+  openModal("optionDialog", { stack: true });
+}
+$("optionDialogCancel").addEventListener("click", () => { optionDialogCb = null; closeTopModal(); });
+
+/* ---------- Age-range dialog ---------- */
+function openAgeDialog() {
+  $("ageFromInput").value = searchState.filters.ageFrom ?? "";
+  $("ageToInput").value = searchState.filters.ageTo ?? "";
+  openModal("ageDialog", { stack: true });
+}
+$("ageDialogApply").addEventListener("click", () => {
+  const from = parseAge($("ageFromInput").value), to = parseAge($("ageToInput").value);
+  if (from != null && to != null && from > to) return toast("From বয়স To-এর চেয়ে বেশি হতে পারে না।");
+  searchState.filters.ageFrom = from; searchState.filters.ageTo = to;
+  renderSearchForm(); closeTopModal();
+});
+$("ageDialogAny").addEventListener("click", () => {
+  searchState.filters.ageFrom = null; searchState.filters.ageTo = null;
+  renderSearchForm(); closeTopModal();
+});
+$("ageDialogCancel").addEventListener("click", closeTopModal);
+
+/* ---------- Run the filter (client-side over the users list) ---------- */
+function runUserSearch() {
+  const f = searchState.filters;
+  const all = Object.values(state.usersById).filter(u => u.nickname);
+  return all.filter(u => {
+    if (f.nick && !u.nickname.toLowerCase().includes(f.nick.toLowerCase())) return false;
+    if (f.gender && (u.gender || "") !== f.gender) return false;
+    if (f.ageFrom != null && (u.age == null || u.age < f.ageFrom)) return false;
+    if (f.ageTo != null && (u.age == null || u.age > f.ageTo)) return false;
+    if (f.country && !(u.country || "").toLowerCase().includes(f.country.toLowerCase())) return false;
+    if (f.city && !(u.city || "").toLowerCase().includes(f.city.toLowerCase())) return false;
+    if (f.photo === "with" && !hasPhoto(u)) return false;
+    if (f.photo === "without" && hasPhoto(u)) return false;
+    if (f.status === "online" && !isOnline(u)) return false;
+    if (f.status === "offline" && isOnline(u)) return false;
+    return true;
+  }).sort((a, b) => a.nickname.toLowerCase().localeCompare(b.nickname.toLowerCase()));
+}
+
+/* ---------- Search results ---------- */
+function openSearchResults() {
+  searchState.results = runUserSearch();
+  searchState.page = 0; searchState.selectedUid = null;
+  renderSearchResults();
+  openModal("searchResultsModal");
+}
+function renderSearchResults() {
+  const f = searchState.filters;
+  $("srHeadNick").textContent = f.nick || "All";
+  $("srHeadAge").textContent = (f.ageFrom == null && f.ageTo == null) ? "?" : searchFilterDisplay("age");
+  $("srHeadCount").textContent = String(searchState.results.length);
+  const start = searchState.page * SEARCH_PAGE_SIZE;
+  const page = searchState.results.slice(start, start + SEARCH_PAGE_SIZE);
+  $("searchResultsList").innerHTML = page.map(u => `
+    <li data-uid="${u.uid}" class="${searchState.selectedUid === u.uid ? "selected" : ""}">
+      <span class="sr-nick" style="color:${colorOf(u)}">${crownSvg(u)}${esc(u.nickname)}</span>
+      <span class="sr-age">${u.age != null ? esc(u.age) + " yr(s)" : "?"}</span>
+      <span class="sr-city">${esc(u.city || "")}</span></li>`).join("")
+    || "<li>কাউকে পাওয়া যায়নি।</li>";
+  $("searchResultsList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => {
+    searchState.selectedUid = el.dataset.uid;
+    renderSearchResults();
+  }));
+  const lastPage = Math.floor((searchState.results.length - 1) / SEARCH_PAGE_SIZE);
+  $("searchResultsNextBtn").disabled = searchState.results.length === 0 || searchState.page >= lastPage;
+}
+$("searchResultsNextBtn").addEventListener("click", () => {
+  const lastPage = Math.floor((searchState.results.length - 1) / SEARCH_PAGE_SIZE);
+  if (searchState.page < lastPage) { searchState.page++; renderSearchResults(); }
+});
+$("searchResultsInfoBtn").addEventListener("click", () => {
+  const u = searchState.selectedUid && state.usersById[searchState.selectedUid];
+  if (!u) return toast("প্রথমে একজন ইউজার বেছে নাও।");
+  openSearchProfile(u);
+});
+
+/* ---------- Search profile popup ----------
+   AVACS menu mapped ONLY to what our app has — Private message,
+   Private messages history, Information, Status, Add to Contacts
+   book, the role row (admin-family only), No photo, Distance is
+   unknown. OMITTED (no such systems): Photoalbums, Rating,
+   Send ..., Transfer from purse, Make gift, Invite to 'd/9',
+   Add/remove ignore. "Choose" runs the selected action. */
+const SEARCH_PROFILE_ACTIONS = [
+  { id: "dm", label: "Private message" },
+  { id: "history", label: "Private messages history" },
+  { id: "info", label: "Information" },
+  { id: "friend", label: "Add to Contacts book" }
+];
+function openSearchProfile(u) {
+  searchState.profileUid = u.uid;
+  searchState.profileAction = "dm";
+  const sym = u.gender === "male" ? "♂ " : u.gender === "female" ? "♀ " : "";
+  const country = u.country ? ": " + String(u.country).toUpperCase() : "";
+  $("searchProfileTitle").innerHTML = `${sym}${crownSvg(u)}${esc(u.nickname)}${esc(country)}`;
+  renderSearchProfileMenu(u);
+  openModal("searchProfileModal", { stack: true });
+}
+function renderSearchProfileMenu(p) {
+  const labels = [
+    "No photo",
+    `Status - ${isOnline(p) ? "online" : "offline"}`,
+    ...(hasCrown(p) ? [`${esc(p.nickname)} - ${roleLabel(p.role)}`] : []),
+    "Distance is unknown"
+  ];
+  $("searchProfileMenu").innerHTML =
+    SEARCH_PROFILE_ACTIONS.map(a => `
+      <li class="action ${searchState.profileAction === a.id ? "selected" : ""}" data-action="${a.id}">${a.label}</li>`).join("")
+    + labels.map(l => `<li class="label">${l}</li>`).join("");
+  $("searchProfileMenu").querySelectorAll("li.action").forEach(el => el.addEventListener("click", () => {
+    searchState.profileAction = el.dataset.action;
+    renderSearchProfileMenu(p);
+  }));
+}
+$("searchProfileChooseBtn").addEventListener("click", () => {
+  const u = state.usersById[searchState.profileUid];
+  if (!u) return closeModals();
+  runSearchProfileAction(searchState.profileAction, u);
+});
+function runSearchProfileAction(action, u) {
+  if (action === "dm" || action === "history") {
+    closeModals();
+    if (requireLogin()) return;
+    openDm(u);
+  } else if (action === "info") {
+    openProfile(u); // openModal (non-stack) closes the search modals
+  } else if (action === "friend") {
+    closeModals();
+    if (requireLogin()) return;
+    sendFriendRequest(u);
+  }
+}
 
 /* ============================================================
    PRIVATE 1:1 CHAT
@@ -1839,6 +2139,8 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
     return;
   }
   hideTip();
+  // v33: the Search button opens the AVACS "Search by" modal, not a panel.
+  if (btn.dataset.view === "search") { openSearchByModal(); return; }
   // Guests keep the public views (community/rooms/search/leaderboard/help);
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
