@@ -72,7 +72,8 @@ const state = {
   adminUserFilter: "",  // admin panel user search text
   guest: false,         // watching the chat without logging in
   liveSubs: false,      // rooms/users/announcements subscribed once per page session
-  tipView: null         // toolbar button whose name bubble is shown (two-tap)
+  tipView: null,        // toolbar button whose name bubble is shown (two-tap)
+  renderedMsgIds: new Set() // message ids already rendered (v21: new-row animation)
 };
 
 /* ---------- Small helpers ---------- */
@@ -749,6 +750,9 @@ async function joinRoom(roomId, initial = false) {
   // Clear the log now so messages from the previous room never show
   // in the new room while its snapshot loads.
   $("chatLog").innerHTML = "";
+  // v21: forget the old room's message ids so the new room's first
+  // render counts as "initial" (whole-log fade, no per-row pop).
+  state.renderedMsgIds.clear();
   // On phones, close the drawers so the chat itself is visible.
   if (window.innerWidth <= 900) { hidePanel(); $("sidebar").classList.remove("open"); }
   const prevId = state.lastRoomId;
@@ -783,21 +787,31 @@ async function joinRoom(roomId, initial = false) {
 
 function renderChatLog(messages) {
   const log = $("chatLog");
+  /* v21 motion: the log is re-rendered wholesale on every snapshot, so a
+     plain CSS animation on .line would replay the WHOLE log on every new
+     message. Only rows whose id was never rendered before get .msg-new;
+     the first render of a room gets the whole-log room-swap fade instead. */
+  const isInitial = state.renderedMsgIds.size === 0;
   let lastDate = "";
   log.innerHTML = messages.map(m => {
     const date = fmtDate(m.createdAt);
     const sep = date && date !== lastDate ? `<div class="date-sep">${date}</div>` : "";
     lastDate = date || lastDate;
+    const newCls = (!isInitial && !state.renderedMsgIds.has(m.id)) ? " msg-new" : "";
     if (m.type === "system") {
       const sender = state.usersById[m.senderId];
-      return sep + `<div class="line sys"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(m.text)}</b></div>`;
+      return sep + `<div class="line sys${newCls}"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(m.text)}</b></div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
       : esc(m.text);
-    return sep + `<div class="line"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span>: ${body}<span class="time">${fmtTime(m.createdAt)}</span></div>`;
+    return sep + `<div class="line${newCls}"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span>: ${body}<span class="time">${fmtTime(m.createdAt)}</span></div>`;
   }).join("");
+  state.renderedMsgIds = new Set(messages.map(m => m.id));
+  if (isInitial) {
+    log.classList.remove("room-swap"); void log.offsetWidth; log.classList.add("room-swap");
+  }
   log.querySelectorAll(".sender").forEach(el => el.addEventListener("click", () => openProfile(el.dataset.uid)));
   log.scrollTop = log.scrollHeight;
 }
@@ -1533,7 +1547,14 @@ async function renderAdmin() {
    the 2nd tap on the SAME button opens/enters that option. Tapping a
    different button shows that one's name instead; tapping anywhere
    else hides the bubble. (Hover tooltips still work on desktop.) */
+/* v21: springy tap bounce — remove the class when the bounce finishes
+   so the hover lift works again afterwards. */
+document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("animationend", (e) => {
+  if (e.animationName === "btnBounce") btn.classList.remove("tap-bounce");
+}));
 document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
+  // v21: re-trigger the bounce on every tap (1st tap = bubble, 2nd = open).
+  btn.classList.remove("tap-bounce"); void btn.offsetWidth; btn.classList.add("tap-bounce");
   if (state.tipView !== btn.dataset.view) {
     document.querySelectorAll(".tool-btn.show-tip").forEach(b => b.classList.remove("show-tip"));
     btn.classList.add("show-tip");
