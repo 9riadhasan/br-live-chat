@@ -459,7 +459,7 @@ function subscribeLive() {
 async function enterApp() {
   state.guest = false;
   closeAuthOverlay();
-  $("appView").hidden = false; $("meBox").hidden = false; $("loginBtn").hidden = true;
+  $("appView").hidden = false; $("meBox").hidden = false;
   $("meAvatar").src = avatarOf(state.profile);
   $("meName").textContent = state.profile.nickname;
   $("meName").style.color = colorOf(state.profile);
@@ -497,7 +497,7 @@ async function enterApp() {
 // from a previous signed-in session).
 async function enterGuestMode() {
   state.guest = true; state.user = null; state.profile = null;
-  $("appView").hidden = false; $("meBox").hidden = true; $("loginBtn").hidden = false;
+  $("appView").hidden = false; $("meBox").hidden = true;
   $("adminToolBtn").hidden = true; $("announceBtn").hidden = true;
   $("friendList").innerHTML = "<li>লগইন করে বন্ধু দেখো।</li>";
   $("friendReqList").innerHTML = "";
@@ -530,10 +530,10 @@ function setAuthLoading(text) {
   $("connectBtn").disabled = !!text; $("registerBtn").disabled = !!text;
 }
 
-// Login popup controls: X closes to guest mode, Login reopens it,
-// Change clears the form so another nick can be typed.
+// Login popup controls: X closes to guest mode (guests reopen it by
+// tapping the Profile toolbar button), Change clears the form so
+// another nick can be typed.
 $("authClose").addEventListener("click", closeAuthOverlay);
-$("loginBtn").addEventListener("click", () => openAuthOverlay());
 $("changeNickBtn").addEventListener("click", () => {
   $("connectNickname").value = ""; $("connectPassword").value = "";
   openFieldDialog({ title: "Enter your nick or ID", type: "text", target: $("connectNickname") });
@@ -815,11 +815,8 @@ async function joinRoom(roomId, initial = false) {
   const prevId = state.lastRoomId;
   state.currentRoomId = roomId;
   state.currentRoom = room;
-  $("roomTitle").textContent = room.nameBn || room.name;
-  $("roomMeta").textContent = `${room.category || ""} • ${room.desc || ""}`;
-  // v25: the green slogan banner sits at the top of the chat log in the Lobby.
-  $("sloganBanner").hidden = roomId !== "lobby";
-  $("roomMembersBtn").onclick = () => { renderMembers(); openModal("membersModal"); };
+  // v27: no room header row any more (AVACS has none) — the room is
+  // named by the "[moved to room ...]" system lines and the rooms panel.
   renderRoomLists();
 
   // Classic AVACS system line when moving rooms (not on first join).
@@ -855,7 +852,11 @@ function renderChatLog(messages) {
   // v25: AVACS rows are "👑Name text" — no colon, no timestamp — and
   // ONLY the latest row gets the full-width rounded teal bar.
   const lastId = messages.length ? messages[messages.length - 1].id : null;
-  log.innerHTML = messages.map(m => {
+  // v27: the slogan banner is the first row INSIDE the scrollable log
+  // (Lobby only) so it scrolls away with the messages, like AVACS.
+  const bannerHtml = state.currentRoomId === "lobby"
+    ? `<div class="slogan-banner"><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>` : "";
+  log.innerHTML = bannerHtml + messages.map(m => {
     const date = fmtDate(m.createdAt);
     const sep = date && date !== lastDate ? `<div class="date-sep">${date}</div>` : "";
     lastDate = date || lastDate;
@@ -1045,7 +1046,9 @@ function renderMembers() {
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
 }
-$("roomMembersBtn").addEventListener("click", () => { renderMembers(); openModal("membersModal"); });
+// v27: the "সদস্য" button lived in the removed room header — its modal
+// (membersModal + renderMembers above) is kept for reuse, and room
+// members are already listed in the Community panel.
 
 /* ============================================================
    USERS, PROFILES, FRIENDS
