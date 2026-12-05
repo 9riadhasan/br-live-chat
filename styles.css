@@ -246,46 +246,52 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    the LIVE (tapped or selected) button animates, continuously, while
    it is live; the other icons are completely static. Every motion here
    is small (a few px / a few degrees), transform/opacity only, and
-   scoped to .tool-btn.live so it follows the tapped/selected button. */
-@keyframes cmBob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
-/* Community: the two people bob gently up/down, staggered. */
-.tool-btn.live .cm-back { animation: cmBob 1.2s ease-in-out infinite alternate; }
-.tool-btn.live .cm-front { animation: cmBob 1.2s ease-in-out infinite alternate; animation-delay: -.3s; }
+   scoped to .tool-btn.live so it follows the tapped/selected button.
+   v24: motions made FASTER + BIGGER — v23's slow small sines were real but
+   invisible by eye at phone size. Amplitudes/speeds below are chosen so a
+   casual glance catches the movement (AVACS's own Community bob, measured
+   from Riad's video, runs ~1.5s/cycle at ~±2.7 CSS-px equivalent — smooth
+   and easy to miss; v24 deliberately overshoots it for visibility). */
+@keyframes cmBob { 0% { transform: translateY(0); } 40% { transform: translateY(-4px); } 70% { transform: translateY(0.5px); } 100% { transform: translateY(0); } }
+/* Community: the two people bob with a snappy bounce (quick rise, slight
+   overshoot/settle), staggered front/back. */
+.tool-btn.live .cm-back { animation: cmBob 1.2s ease-out infinite; }
+.tool-btn.live .cm-front { animation: cmBob 1.2s ease-out infinite; animation-delay: -.3s; }
 
-@keyframes rmSwing { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
-/* Chat rooms: the open gold panel swings gently on its hinge. */
-.tool-btn.live .rm-panel { transform-box: fill-box; transform-origin: left center; animation: rmSwing 1.6s ease-in-out infinite alternate; }
+@keyframes rmSwing { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+/* Chat rooms: the open gold panel swings on its hinge. */
+.tool-btn.live .rm-panel { transform-box: fill-box; transform-origin: left center; animation: rmSwing .9s ease-in-out infinite alternate; }
 
-@keyframes srTilt { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+@keyframes srTilt { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
 @keyframes srGlint { from { opacity: .85; } to { opacity: .3; } }
 /* Search: the magnifier tilts gently, its lens glint breathing. */
-.tool-btn.live .sr-mag { transform-box: fill-box; transform-origin: center; animation: srTilt 1.4s ease-in-out infinite alternate; }
-.tool-btn.live .sr-glint { animation: srGlint 1.4s ease-in-out infinite alternate; }
+.tool-btn.live .sr-mag { transform-box: fill-box; transform-origin: center; animation: srTilt .8s ease-in-out infinite alternate; }
+.tool-btn.live .sr-glint { animation: srGlint .8s ease-in-out infinite alternate; }
 
-@keyframes psTilt { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
+@keyframes psTilt { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
 @keyframes psGlint { from { opacity: .5; } to { opacity: .15; } }
 /* Purse: the $ coin tilts side to side with a shine sweep. */
-.tool-btn.live .ps-coin { transform-box: fill-box; transform-origin: center; animation: psTilt 1.5s ease-in-out infinite alternate; }
-.tool-btn.live .ps-glint { animation: psGlint 1.5s ease-in-out infinite alternate; }
+.tool-btn.live .ps-coin { transform-box: fill-box; transform-origin: center; animation: psTilt .9s ease-in-out infinite alternate; }
+.tool-btn.live .ps-glint { animation: psGlint .9s ease-in-out infinite alternate; }
 
-@keyframes mkRock { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
-/* Market: the cart rocks gently on its wheels. */
-.tool-btn.live .mk-cart { transform-box: fill-box; transform-origin: 50% 100%; animation: mkRock 1.3s ease-in-out infinite alternate; }
+@keyframes mkRock { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+/* Market: the cart rocks on its wheels. */
+.tool-btn.live .mk-cart { transform-box: fill-box; transform-origin: 50% 100%; animation: mkRock .8s ease-in-out infinite alternate; }
 
-@keyframes stSlide1 { from { transform: translateY(0); } to { transform: translateY(9px); } }
-@keyframes stSlide2 { from { transform: translateY(0); } to { transform: translateY(-5px); } }
-@keyframes stSlide3 { from { transform: translateY(0); } to { transform: translateY(6px); } }
-/* Settings: the three slider knobs slide up/down slowly, staggered,
+@keyframes stSlide1 { from { transform: translateY(0); } to { transform: translateY(12px); } }
+@keyframes stSlide2 { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+@keyframes stSlide3 { from { transform: translateY(0); } to { transform: translateY(9px); } }
+/* Settings: the three slider knobs slide up/down, staggered,
    never aligning — like the AVACS sliders. */
-.tool-btn.live .st-k1 { animation: stSlide1 1.8s ease-in-out infinite alternate; }
-.tool-btn.live .st-k2 { animation: stSlide2 1.8s ease-in-out infinite alternate; animation-delay: -.6s; }
-.tool-btn.live .st-k3 { animation: stSlide3 1.8s ease-in-out infinite alternate; animation-delay: -1.2s; }
+.tool-btn.live .st-k1 { animation: stSlide1 1.2s ease-in-out infinite alternate; }
+.tool-btn.live .st-k2 { animation: stSlide2 1.2s ease-in-out infinite alternate; animation-delay: -.4s; }
+.tool-btn.live .st-k3 { animation: stSlide3 1.2s ease-in-out infinite alternate; animation-delay: -.8s; }
 
-@keyframes hpPulse { from { transform: scale(1) rotate(-2deg); } to { transform: scale(1.08) rotate(2deg); } }
-/* Help: the ? gently pulses with a slight tilt. */
-.tool-btn.live .hp-q { transform-box: fill-box; transform-origin: center; animation: hpPulse 1.2s ease-in-out infinite alternate; }
+@keyframes hpPulse { from { transform: scale(1) rotate(-2deg); } to { transform: scale(1.14) rotate(2deg); } }
+/* Help: the ? pulses with a slight tilt. */
+.tool-btn.live .hp-q { transform-box: fill-box; transform-origin: center; animation: hpPulse .9s ease-in-out infinite alternate; }
 
-/* Profile write/erase loop (4.5s) — exactly the loop in the AVACS
+/* Profile write/erase loop (4.0s, v24: was 4.5s) — exactly the loop in the AVACS
    video: the pencil writes the 4 lines one by one, flips to the
    eraser end and wipes them right-to-left, then rests on the blank
    page before the loop repeats. Lines are stroked paths drawn via
@@ -297,10 +303,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 @keyframes pfDraw2 { 0%, 8% { stroke-dashoffset: 100; } 14% { stroke-dashoffset: 0; } 44% { stroke-dashoffset: 0; } 50% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
 @keyframes pfDraw3 { 0%, 16% { stroke-dashoffset: 100; } 22% { stroke-dashoffset: 0; } 52% { stroke-dashoffset: 0; } 58% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
 @keyframes pfDraw4 { 0%, 24% { stroke-dashoffset: 100; } 29% { stroke-dashoffset: 0; } 60% { stroke-dashoffset: 0; } 65% { stroke-dashoffset: -100; } 100% { stroke-dashoffset: -100; } }
-.tool-btn.live .pf-l1 { animation: pfDraw1 4.5s linear infinite; }
-.tool-btn.live .pf-l2 { animation: pfDraw2 4.5s linear infinite; }
-.tool-btn.live .pf-l3 { animation: pfDraw3 4.5s linear infinite; }
-.tool-btn.live .pf-l4 { animation: pfDraw4 4.5s linear infinite; }
+.tool-btn.live .pf-l1 { animation: pfDraw1 4.0s linear infinite; }
+.tool-btn.live .pf-l2 { animation: pfDraw2 4.0s linear infinite; }
+.tool-btn.live .pf-l3 { animation: pfDraw3 4.0s linear infinite; }
+.tool-btn.live .pf-l4 { animation: pfDraw4 4.0s linear infinite; }
 @keyframes pfMove {
   0% { transform: translate(-7.4px, -16.1px); }
   6% { transform: translate(1.1px, -16.1px); }
@@ -325,8 +331,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   34%, 65% { transform: rotate(180deg); }
   70%, 100% { transform: rotate(360deg); }
 }
-.tool-btn.live .pf-pencil-move { animation: pfMove 4.5s linear infinite; }
-.tool-btn.live .pf-pencil-flip { transform-box: fill-box; transform-origin: center; animation: pfFlip 4.5s linear infinite; }
+.tool-btn.live .pf-pencil-move { animation: pfMove 4.0s linear infinite; }
+.tool-btn.live .pf-pencil-flip { transform-box: fill-box; transform-origin: center; animation: pfFlip 4.0s linear infinite; }
 
 /* Respect reduced-motion: all v21/v22 motion becomes instant. */
 @media (prefers-reduced-motion: reduce) {
