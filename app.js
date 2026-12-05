@@ -90,6 +90,7 @@ const state = {
   adminUserFilter: "",  // admin panel user search text
   guest: false,         // watching the chat without logging in
   liveSubs: false,      // rooms/users/announcements subscribed once per page session
+  latestAnnouncement: "", // v30: latest announcement text (feeds the green top strip)
   tipView: null,        // toolbar button whose name bubble is shown (two-tap)
   currentView: null,    // panel view currently open (v23: .live falls back to this button)
   renderedMsgIds: new Set() // message ids already rendered (v21: new-row animation)
@@ -138,7 +139,21 @@ function profileMetaLine(p, unknownGender = "লিঙ্গ দেওয়া 
     .filter(Boolean).join(" • ");
 }
 function avatarOf(p) { return (p && p.avatarUrl) || DEFAULT_AVATAR; }
-function colorOf(p) { return (p && p.color) || "#333333"; }
+/* v30: per-user name colours like AVACS — each user gets their own
+   colour from a fixed palette, decided by a hash of their user ID
+   (no user is special-cased; the hash decides). Palette measured
+   from Riad's third video: purple #691b8a, dark blue #000372,
+   magenta #c52d93, green #00a400, gold #b8860b, teal #009688,
+   red #d32f2f, grey #757575, lavender #8389bc. The stored per-user
+   `color` field is no longer used for name display. */
+const NAME_COLORS = ["#691b8a", "#000372", "#c52d93", "#00a400", "#b8860b", "#009688", "#d32f2f", "#757575", "#8389bc"];
+function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return Math.abs(h); }
+function colorOf(p) {
+  if (!p) return "#333333";
+  const id = p.uid || p.id;
+  if (id) return NAME_COLORS[hashStr(String(id)) % NAME_COLORS.length];
+  return p.color || "#333333";
+}
 /* SHA-256 hash (for room passwords — never store plaintext). */
 async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -877,6 +892,7 @@ async function joinRoom(roomId, initial = false) {
     });
   }
   state.lastRoomId = roomId;
+  updateTopStrip(); // v30: the green strip shows this room's description (unless an announcement overrides it).
 
   if (state.unsubMessages) state.unsubMessages();
   // v28: the log shows only the LATEST 65 messages — desc + limit(65)
@@ -1409,11 +1425,18 @@ async function renderLeaderboard() {
    ============================================================ */
 function subscribeAnnouncements() {
   onSnapshot(query(collection(db, "announcements"), orderBy("createdAt", "desc"), limit(1)), (snap) => {
-    if (snap.empty) { $("announceBar").hidden = true; return; }
-    const a = snap.docs[0].data();
-    $("announceBar").textContent = "📢 " + a.text;
-    $("announceBar").hidden = false;
+    state.latestAnnouncement = snap.empty ? "" : (snap.docs[0].data().text || "");
+    updateTopStrip();
   });
+}
+/* v30: the green strip at the very top (AVACS) — shows the latest
+   announcement if one exists, else the current room's description.
+   Hidden until it has text to show. Called from the announcements
+   subscription and from joinRoom. */
+function updateTopStrip() {
+  const text = state.latestAnnouncement || (state.currentRoom && state.currentRoom.desc) || "";
+  $("topStripText").textContent = text;
+  $("topStrip").hidden = !text;
 }
 $("announceBtn").addEventListener("click", () => { if (requireLogin()) return; showView("admin"); showPanel(); $("adminAnnounceText").focus(); });
 $("adminAnnounceForm").addEventListener("submit", async (e) => {
