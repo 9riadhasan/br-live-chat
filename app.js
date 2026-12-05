@@ -154,6 +154,36 @@ function colorOf(p) {
   if (id) return NAME_COLORS[hashStr(String(id)) % NAME_COLORS.length];
   return p.color || "#333333";
 }
+/* v31: blinking diamond crown — AVACS-style, measured from Riad's
+   video 4: red crown body (dark #7c0703 → bright #ff6a32, gold
+   trim) ~40x35 video px (~1.2em wide) with a faceted BLUE DIAMOND
+   in the centre (~12x14 px: deep #0059b3, mid #1e88e5, bright
+   #54d6ff, white highlight). The diamond twinkles on/off about
+   once a second (measured period ≈ 0.8s) while the crown body
+   stays solid — implemented as an opacity pulse on the diamond
+   group only (see .crown-diamond in styles.css). Hand-drawn inline
+   SVG with flat fills only (no gradients → no id collisions when
+   the same crown is rendered dozens of times on one page).
+   The crown shows ONLY for the crowned roles — admin, super
+   moderator, merchant. Regular users get NO crown (v29 removed all
+   crowns). Room owner / room moderator get no crown in v31. */
+const CROWN_ROLES = ["admin", "super_moderator", "merchant"];
+const CROWN_SVG = `<svg class="role-crown" viewBox="0 0 40 36" aria-hidden="true"><path d="M3 31 L5 11 L12.5 19 L20 7 L27.5 19 L35 11 L37 31 Z" fill="#e0341f" stroke="#ffcf5c" stroke-width="1.1" stroke-linejoin="round"/><path d="M20 8 L22.6 16.5 L17.4 16.5 Z" fill="#ff6a32"/><rect x="3" y="26.5" width="34" height="4.5" fill="#7c0703"/><line x1="3" y1="26.5" x2="37" y2="26.5" stroke="#ffd76a" stroke-width="0.9"/><circle cx="5" cy="11" r="1.7" fill="#ffd76a" stroke="#b8860b" stroke-width="0.4"/><circle cx="20" cy="7" r="1.7" fill="#ffd76a" stroke="#b8860b" stroke-width="0.4"/><circle cx="35" cy="11" r="1.7" fill="#ffd76a" stroke="#b8860b" stroke-width="0.4"/><g class="crown-diamond"><polygon points="20,13 13.5,20 20,20" fill="#0059b3"/><polygon points="20,13 26.5,20 20,20" fill="#1e88e5"/><polygon points="20,20 13.5,20 20,27" fill="#1e88e5"/><polygon points="20,20 26.5,20 20,27" fill="#54d6ff"/><polygon points="17.3,15.2 20,13 20,17.3 18.2,18.2" fill="#ffffff" opacity="0.9"/><polygon points="20,13 26.5,20 20,27 13.5,20" fill="none" stroke="#dff3ff" stroke-width="0.5" stroke-linejoin="round"/></g></svg>`;
+function hasCrown(p) { return !!p && CROWN_ROLES.includes(p.role); }
+function crownSvg(p) { return hasCrown(p) ? CROWN_SVG : ""; }
+function roleLabel(role) {
+  return role === "admin" ? "অ্যাডমিন"
+    : role === "super_moderator" ? "সুপার মডারেটর"
+    : role === "merchant" ? "মার্চেন্ট" : "ইউজার";
+}
+/* Role suffix after the ID in profile cards — only crowned roles
+   get a label (regular users show nothing, as before). */
+function roleSuffix(p) {
+  const r = p && p.role;
+  return r === "admin" ? " • অ্যাডমিন"
+    : r === "super_moderator" ? " • সুপার মডারেটর"
+    : r === "merchant" ? " • মার্চেন্ট" : "";
+}
 /* SHA-256 hash (for room passwords — never store plaintext). */
 async function sha256(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -483,7 +513,7 @@ async function enterApp() {
   closeAuthOverlay();
   $("appView").hidden = false; $("meBox").hidden = false;
   $("meAvatar").src = avatarOf(state.profile);
-  $("meName").textContent = state.profile.nickname;
+  $("meName").innerHTML = crownSvg(state.profile) + esc(state.profile.nickname);
   $("meName").style.color = colorOf(state.profile);
   $("meBrId").textContent = state.profile.brId;
   $("adminToolBtn").hidden = state.profile.role !== "admin";
@@ -727,7 +757,7 @@ $("profileForm").addEventListener("submit", async (e) => {
   }
   await updateDoc(doc(db, "users", state.user.uid), updates);
   state.profile = { ...state.profile, ...updates };
-  $("meAvatar").src = avatarOf(state.profile); $("meName").textContent = state.profile.nickname;
+  $("meAvatar").src = avatarOf(state.profile); $("meName").innerHTML = crownSvg(state.profile) + esc(state.profile.nickname);
   $("meName").style.color = colorOf(state.profile);
   toast("প্রোফাইল সংরক্ষণ হয়েছে।");
 });
@@ -934,13 +964,13 @@ function renderChatLog(messages) {
       const cut = (m.text || "").indexOf(" [");
       const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
       const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
-      return `<div class="line sys${newCls}${latestCls}"><b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
+      return `<div class="line sys${newCls}${latestCls}">${crownSvg(sender)}<b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
       : renderSmileys(m.text);
-    return `<div class="line${newCls}${latestCls}"><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
+    return `<div class="line${newCls}${latestCls}">${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
   }).join("");
   state.renderedMsgIds = new Set(messages.map(m => m.id));
   if (isInitial) {
@@ -1109,7 +1139,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
 function renderMembers() {
   const online = Object.values(state.usersById).filter(u => isOnline(u));
   $("membersList").innerHTML = online.map(u => `
-    <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <li data-uid="${u.uid}"><img src="${avatarOf(u)}">${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
 }
@@ -1147,7 +1177,7 @@ function userRow(u) {
   return `<li data-uid="${u.uid}">
     <span class="dot ${u.online ? "" : "off"}"></span>
     <img src="${avatarOf(u)}" alt="">
-    <span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <span><span class="uname" style="color:${colorOf(u)}">${crownSvg(u)}${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")} • ${esc(u.status || "")}</span></span>
   </li>`;
 }
@@ -1174,8 +1204,8 @@ function bindUserRows(root) {
 function openProfile(uid) {
   const u = state.usersById[uid]; if (!u) return;
   $("pmAvatar").src = avatarOf(u);
-  $("pmName").textContent = u.nickname; $("pmName").style.color = colorOf(u);
-  $("pmBrId").textContent = u.brId + (u.role === "admin" ? " • অ্যাডমিন" : "");
+  $("pmName").innerHTML = crownSvg(u) + esc(u.nickname); $("pmName").style.color = colorOf(u);
+  $("pmBrId").textContent = u.brId + roleSuffix(u);
   $("pmBio").textContent = u.bio || "";
   $("pmMeta").textContent = profileMetaLine(u, "অন্যান্য");
   $("pmDmBtn").onclick = () => { if (requireLogin()) return; closeModals(); openDm(u); };
@@ -1258,7 +1288,7 @@ function dmChatId(a, b) { return [a, b].sort().join("__"); }
 
 async function openDm(peer) {
   state.dmPeer = peer;
-  $("dmTitle").textContent = `💬 ${peer.nickname} (${peer.brId})`;
+  $("dmTitle").innerHTML = `💬 ${crownSvg(peer)}${esc(peer.nickname)} (${esc(peer.brId)})`;
   openModal("dmModal");
   const chatId = dmChatId(state.user.uid, peer.uid);
   await setDoc(doc(db, "privateChats", chatId), {
@@ -1327,7 +1357,7 @@ async function renderDmList() {
         const ms = await getDocs(query(collection(db, "privateChats", c.id, "messages"), where("read", "==", false), limit(50)));
         unread = ms.docs.filter(m => m.data().senderId !== state.user.uid).length;
       } catch (e) { /* unread count is best-effort; the row still shows */ }
-      rows.push(`<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${esc(peer.nickname)}</span>
+      rows.push(`<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${crownSvg(peer)}${esc(peer.nickname)}</span>
         <span class="uinfo">${esc(c.lastMessage || "")}</span></span>${unread ? `<i class="badge" style="margin-left:auto">${unread > 99 ? "99+" : unread}</i>` : ""}</li>`);
     }
     $("dmList").innerHTML = rows.join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
@@ -1349,9 +1379,9 @@ function renderProfilePanel() {
   const p = (state.user && state.usersById[state.user.uid]) || state.profile;
   if (!p) return;
   $("myAvatar").src = avatarOf(p);
-  $("myName").textContent = p.nickname;
+  $("myName").innerHTML = crownSvg(p) + esc(p.nickname);
   $("myName").style.color = colorOf(p);
-  $("myBrId").textContent = p.brId + (p.role === "admin" ? " • অ্যাডমিন" : "");
+  $("myBrId").textContent = p.brId + roleSuffix(p);
   $("myBio").textContent = p.bio || "";
   $("myMeta").textContent = profileMetaLine(p);
   // If the join date is still missing (fresh registration), reload the
@@ -1415,7 +1445,7 @@ async function renderLeaderboard() {
   const users = snap.docs.map(d => d.data()).filter(u => u.nickname); // skip placeholder docs
   $("leaderboardList").innerHTML = users.map((u, i) => {
     const medal = ["🥇", "🥈", "🥉"][i] || `${i + 1}.`;
-    return `<li>${medal} <span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
+    return `<li>${medal} ${crownSvg(u)}<span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
       <span class="uinfo">${esc(u.brId)}</span><span class="pts">${u[field] || 0} মেসেজ</span></li>`;
   }).join("") || "<li>এখনো কেউ মেসেজ পাঠায়নি।</li>";
 }
@@ -1557,9 +1587,15 @@ function renderAdminUserList() {
     const isMe = u.uid === state.user?.uid;
     const suspended = u.suspendedUntil && u.suspendedUntil.toDate
       && u.suspendedUntil.toDate() > new Date();
-    return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
-      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${esc(u.role || "user")}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${isOnline(u) ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
+    return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${crownSvg(u)}${esc(u.nickname)}</span>
+      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${roleLabel(u.role)}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${isOnline(u) ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
       <span style="margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end">
+        <select class="role-select" data-role="${u.uid}" ${isMe || u.role === "admin" ? "disabled" : ""} title="রোল বদলাও">
+          <option value="user" ${u.role === "user" ? "selected" : ""}>ইউজার</option>
+          <option value="super_moderator" ${u.role === "super_moderator" ? "selected" : ""}>সুপার মডারেটর</option>
+          <option value="merchant" ${u.role === "merchant" ? "selected" : ""}>মার্চেন্ট</option>
+          <option value="admin" ${u.role === "admin" ? "selected" : ""} disabled>অ্যাডমিন</option>
+        </select>
         <button class="mini-btn" data-ban="${u.uid}" ${isMe ? "disabled" : ""}>${u.banned ? "আনব্যান" : "ব্যান"}</button>
         <button class="mini-btn" data-suspend="${u.uid}" ${isMe ? "disabled" : ""}>${suspended ? "সাসপেন্ড তুলো" : "সাসপেন্ড ১ দিন"}</button>
         <button class="mini-btn" data-promote="${u.uid}" ${isMe ? "disabled" : ""}>${u.role === "admin" ? "ডিমোট" : "অ্যাডমিন করো"}</button>
@@ -1605,6 +1641,26 @@ function renderAdminUserList() {
       toast("রোল বদলানো হয়েছে।");
       renderAdmin();
     } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+  }));
+  /* v31: role assignment — admin only (rules enforce it too: a user
+     cannot change their own role, and only isAdmin() may write
+     `role`). The select is disabled for yourself and for admins
+     (admins change only via the promote/demote button). Setting
+     Super moderator / Merchant gives the user the blinking diamond
+     crown; back to ইউজার removes it. */
+  list.querySelectorAll("[data-role]").forEach(s => s.addEventListener("change", async () => {
+    const u = (state.adminUsers || []).find(x => x.uid === s.dataset.role);
+    if (!u) return;
+    if (u.uid === state.user.uid) return toast("নিজের রোল বদলানো যায় না।");
+    if (u.role === "admin") return toast("অ্যাডমিনের রোল এখান থেকে বদলানো যায় না।");
+    const newRole = s.value;
+    if (!["user", "super_moderator", "merchant"].includes(newRole)) return;
+    if (newRole === u.role) return;
+    try {
+      await updateDoc(doc(db, "users", u.uid), { role: newRole });
+      toast(`"${u.nickname}" এখন ${roleLabel(newRole)}।`);
+      renderAdmin();
+    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); renderAdmin(); }
   }));
   list.querySelectorAll("[data-delete-user]").forEach(b => b.addEventListener("click", () => deleteUserAccount(b.dataset.deleteUser)));
 }
