@@ -1515,6 +1515,10 @@ function renderSearchResults() {
   $("searchResultsList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => {
     searchState.selectedUid = el.dataset.uid;
     renderSearchResults();
+    // v34 — tap opens the profile popup directly (like AVACS); the
+    // row stays selected, and "Info" still opens it the same way.
+    const u = state.usersById[el.dataset.uid];
+    if (u) openSearchProfile(u);
   }));
   const lastPage = Math.floor((searchState.results.length - 1) / SEARCH_PAGE_SIZE);
   $("searchResultsNextBtn").disabled = searchState.results.length === 0 || searchState.page >= lastPage;
