@@ -71,7 +71,8 @@ const state = {
   adminUsers: [],       // users list cached by renderAdmin()
   adminUserFilter: "",  // admin panel user search text
   guest: false,         // watching the chat without logging in
-  liveSubs: false       // rooms/users/announcements subscribed once per page session
+  liveSubs: false,      // rooms/users/announcements subscribed once per page session
+  tipView: null         // toolbar button whose name bubble is shown (two-tap)
 };
 
 /* ---------- Small helpers ---------- */
@@ -345,8 +346,32 @@ function setOnline(online) {
     status: online ? (state.profile?.status || "online") : "offline"
   }).catch(() => {});
 }
+/* Presence heartbeat (v17 fix): setOnline(true) used to run only once
+   per login, and visibilitychange marked the user offline the moment
+   the tab was hidden (app switch, screen lock, background tab) — so
+   the M/F counts dropped to 0/0 about a minute after login while the
+   user was still active. Now the client re-asserts online every 30s
+   while signed in, and hiding the tab no longer marks the user
+   offline; coming back to the tab re-asserts it at once. */
+setInterval(() => {
+  if (!state.user || state.guest) return;
+  setOnline(true);
+}, 30_000);
 window.addEventListener("beforeunload", () => setOnline(false));
-document.addEventListener("visibilitychange", () => setOnline(!document.hidden));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) setOnline(true); });
+/* A user counts as online only if their last heartbeat is recent —
+   a crashed / closed client stops heartbeating and drops off within
+   2 minutes instead of staying "online" forever. Docs without a
+   lastSeen (old data) fall back to the stored flag. */
+function isOnline(u) {
+  if (!u || !u.online) return false;
+  const seen = tsToDate(u.lastSeen);
+  if (!seen) return true;
+  return Date.now() - seen.getTime() < 120_000;
+}
+/* Re-render the user lists on the heartbeat cadence too, so a user
+   whose heartbeat stopped drops off the online list promptly. */
+setInterval(() => { if (state.user || state.guest) renderUserLists(); }, 30_000);
 
 onAuthStateChanged(auth, async (user) => {
   state.user = user;
@@ -816,7 +841,13 @@ let unsubTyping = null;
 function subscribeTyping(roomId) {
   if (unsubTyping) unsubTyping();
   unsubTyping = onSnapshot(query(collection(db, "typing"), where("roomId", "==", roomId)), (snap) => {
-    const others = snap.docs.map(d => d.data()).filter(t => t.uid !== state.user?.uid);
+    // Only very recent typing (last 10s): stale typing docs (left behind
+    // when a tab closed mid-typing) used to show ghost names forever.
+    const others = snap.docs.map(d => d.data()).filter(t => {
+      if (t.uid === state.user?.uid) return false;
+      const at = tsToDate(t.updatedAt);
+      return at && Date.now() - at.getTime() < 10_000;
+    });
     $("typingBar").hidden = others.length === 0;
     $("typingBar").textContent = others.length ? others.map(t => t.nickname).join(", ") + " লিখছে..." : "";
   });
@@ -880,7 +911,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
 
 /* ---------- Room members ---------- */
 function renderMembers() {
-  const online = Object.values(state.usersById).filter(u => u.online);
+  const online = Object.values(state.usersById).filter(u => isOnline(u));
   $("membersList").innerHTML = online.map(u => `
     <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="crown">👑</span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
@@ -925,14 +956,14 @@ function userRow(u) {
 
 function renderUserLists() {
   const all = Object.values(state.usersById);
-  const online = all.filter(u => u.online && u.uid !== state.user?.uid);
+  const online = all.filter(u => isOnline(u) && u.uid !== state.user?.uid);
   $("onlineCount").textContent = online.length;
   $("onlineList").innerHTML = online.map(userRow).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("allUsersList").innerHTML = all.filter(u => u.uid !== state.user?.uid).map(userRow).join("");
   // Live online male/female counts in the big header-bar badges (totals,
   // including yourself — like the reference's blue/pink pills). Gender
   // "" or "other" is counted in neither.
-  const onlineAll = all.filter(u => u.online);
+  const onlineAll = all.filter(u => isOnline(u));
   $("maleCount").textContent = onlineAll.filter(u => u.gender === "male").length;
   $("femaleCount").textContent = onlineAll.filter(u => u.gender === "female").length;
   bindUserRows($("onlineList")); bindUserRows($("allUsersList"));
@@ -1322,7 +1353,7 @@ function renderAdminUserList() {
     const suspended = u.suspendedUntil && u.suspendedUntil.toDate
       && u.suspendedUntil.toDate() > new Date();
     return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
-      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${esc(u.role || "user")}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${u.online ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
+      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${esc(u.role || "user")}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${isOnline(u) ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
       <span style="margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end">
         <button class="mini-btn" data-ban="${u.uid}" ${isMe ? "disabled" : ""}>${u.banned ? "আনব্যান" : "ব্যান"}</button>
         <button class="mini-btn" data-suspend="${u.uid}" ${isMe ? "disabled" : ""}>${suspended ? "সাসপেন্ড তুলো" : "সাসপেন্ড ১ দিন"}</button>
@@ -1411,7 +1442,7 @@ async function renderAdmin() {
   state.adminUsers = Object.values(state.usersById)
     .filter(u => u.nickname) // skip placeholder / seed docs
     .sort((a, b) => (a.userId ?? 0) - (b.userId ?? 0));
-  const onlineCount = state.adminUsers.filter(u => u.online).length;
+  const onlineCount = state.adminUsers.filter(u => isOnline(u)).length;
   const rooms = state.rooms || [];
   $("adminStats").innerHTML = `
     <div class="stat"><b>${state.adminUsers.length}</b>মোট ইউজার</div>
@@ -1497,7 +1528,20 @@ async function renderAdmin() {
 /* ============================================================
    TOOLBAR
    ============================================================ */
+/* AVACS two-tap toolbar: the 1st tap on a button shows ONLY its name
+   bubble below that icon (like the reference's "Community" bubble);
+   the 2nd tap on the SAME button opens/enters that option. Tapping a
+   different button shows that one's name instead; tapping anywhere
+   else hides the bubble. (Hover tooltips still work on desktop.) */
 document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("click", () => {
+  if (state.tipView !== btn.dataset.view) {
+    document.querySelectorAll(".tool-btn.show-tip").forEach(b => b.classList.remove("show-tip"));
+    btn.classList.add("show-tip");
+    state.tipView = btn.dataset.view;
+    return;
+  }
+  btn.classList.remove("show-tip");
+  state.tipView = null;
   // Guests keep the public views (community/rooms/search/leaderboard/help);
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
@@ -1510,6 +1554,12 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   showView(btn.dataset.view);
   showPanel();
 }));
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".tool-btn")) {
+    document.querySelectorAll(".tool-btn.show-tip").forEach(b => b.classList.remove("show-tip"));
+    state.tipView = null;
+  }
+});
 
 /* ---------- First-run hint ---------- */
 if (firebaseConfig.apiKey === "YOUR_API_KEY") {
