@@ -219,8 +219,15 @@ setTimeout(hideSplash, 2500);
 function openAuthOverlay() {
   showAuthForm("connectForm");
   $("authView").hidden = false;
+  // v29: the entry-only slogan strip shows with the login popup.
+  $("entryBanner").hidden = false;
 }
-function closeAuthOverlay() { $("authView").hidden = true; }
+function closeAuthOverlay() {
+  $("authView").hidden = true;
+  // v29: entering the app (or closing the popup to watch as a guest)
+  // hides the entry strip — it never sits above the chat room.
+  $("entryBanner").hidden = true;
+}
 function requireLogin() {
   if (state.user && !state.guest) return false;
   openAuthOverlay();
@@ -475,7 +482,7 @@ async function enterApp() {
   subscribeDmBadge(); // re-attached on every login + badge computed at once
   subscribeFriendRequests();
   await joinRoom(state.currentRoomId, true);
-  // v25: AVACS posts "👑Riad [joined room]" when you enter the app.
+  // v25: AVACS posts "Riad [joined room]" when you enter the app.
   try {
     await addDoc(collection(db, "messages"), {
       roomId: state.currentRoomId, type: "system", senderId: state.user.uid,
@@ -896,14 +903,12 @@ function renderChatLog(messages) {
   const isInitial = state.renderedMsgIds.size === 0;
   // v28: no date divider lines in the log — AVACS has none. (fmtDate
   // itself stays: it is still used for the profile "joined" line.)
-  // v25: AVACS rows are "👑Name text" — no colon, no timestamp — and
+  // v25: AVACS rows are "Name text" — no colon, no timestamp — and
   // ONLY the latest row gets the full-width rounded teal bar.
   const lastId = messages.length ? messages[messages.length - 1].id : null;
-  // v27: the slogan banner is the first row INSIDE the scrollable log
-  // (Lobby only) so it scrolls away with the messages, like AVACS.
-  const bannerHtml = state.currentRoomId === "lobby"
-    ? `<div class="slogan-banner"><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>` : "";
-  log.innerHTML = bannerHtml + messages.map(m => {
+  // v29: the slogan banner is gone from the log entirely — it is the
+  // entry-only strip above the toolbar (toggled with the auth overlay).
+  log.innerHTML = messages.map(m => {
     const newCls = (!isInitial && !state.renderedMsgIds.has(m.id)) ? " msg-new" : "";
     const latestCls = m.id === lastId ? " latest" : "";
     if (m.type === "system") {
@@ -913,13 +918,13 @@ function renderChatLog(messages) {
       const cut = (m.text || "").indexOf(" [");
       const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
       const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
-      return `<div class="line sys${newCls}${latestCls}"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
+      return `<div class="line sys${newCls}${latestCls}"><b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
       : renderSmileys(m.text);
-    return `<div class="line${newCls}${latestCls}"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
+    return `<div class="line${newCls}${latestCls}"><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
   }).join("");
   state.renderedMsgIds = new Set(messages.map(m => m.id));
   if (isInitial) {
@@ -1088,7 +1093,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
 function renderMembers() {
   const online = Object.values(state.usersById).filter(u => isOnline(u));
   $("membersList").innerHTML = online.map(u => `
-    <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="crown">👑</span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <li data-uid="${u.uid}"><img src="${avatarOf(u)}"><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
 }
@@ -1126,7 +1131,7 @@ function userRow(u) {
   return `<li data-uid="${u.uid}">
     <span class="dot ${u.online ? "" : "off"}"></span>
     <img src="${avatarOf(u)}" alt="">
-    <span><span class="crown">👑</span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <span><span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")} • ${esc(u.status || "")}</span></span>
   </li>`;
 }
