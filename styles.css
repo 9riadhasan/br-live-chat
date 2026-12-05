@@ -488,10 +488,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   max-width: 260px; max-height: 200px; border-radius: 8px; margin-top: 4px;
   display: block; border: 1px solid rgba(0, 0, 0, .15);
 }
-.chat-log .date-sep {
-  text-align: center; color: #555; font-size: 12px; font-weight: 600;
-  margin: 12px 0 8px; border-top: 1px dashed #8d8d8d; padding-top: 8px;
-}
 .typing-bar { padding: 5px 16px; font-size: 12px; color: #555; font-style: italic; min-height: 0; }
 .composer {
   display: flex; gap: 7px; padding: 10px 12px;
