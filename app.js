@@ -48,7 +48,25 @@ const BUILTIN_ROOMS = [
   { id: "music",       name: "Music",      nameBn: "গান",          category: "গান",         desc: "গান আর সুরের আড্ডা",   locked: false, builtin: true },
   { id: "sports",      name: "Sports",     nameBn: "খেলা",         category: "খেলা",        desc: "খেলাধুলার আলোচনা",     locked: false, builtin: true }
 ];
-const EMOJIS = ["😀","😂","😍","😎","😢","😡","👍","👏","❤️","🔥","🎉","🙏","😴","🤔","😜","🥳","💔","🌹","⚽","🎵","🇧🇩","😊","😭","🤣","😇","🤗","👋","💪","✨","🎂"];
+/* ---------- AVACS smileys (v25) ----------
+   SMILEYS comes from smileys.js (classic script loaded before this
+   module): 47 redrawn classic smileys in picker grid order, each
+   { code, name, svg }. Messages store the raw text with codes
+   (":1867:", ":)", ":1270:", ":1001:"...); renderSmileys() swaps
+   each code for its inline SVG wherever a message is rendered
+   (room log + DM bubbles). Unknown codes stay plain text. */
+const SMILEY_BY_CODE = new Map((window.SMILEYS || []).map(s => [s.code, s]));
+const SMILEY_RE = new RegExp((window.SMILEYS || []).map(s =>
+  s.code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|"), "g");
+function renderSmileys(rawText) {
+  const safe = esc(rawText == null ? "" : String(rawText));
+  if (!SMILEY_BY_CODE.size) return safe;
+  return safe.replace(SMILEY_RE, code => {
+    const s = SMILEY_BY_CODE.get(code);
+    if (!s) return code;
+    return `<span class="smiley" title="${esc(code)}">${s.svg}</span>`;
+  });
+}
 const DEFAULT_AVATAR = "https://www.gravatar.com/avatar/?d=mp&s=200";
 
 /* ---------- State ---------- */
@@ -183,6 +201,21 @@ $("modalBackdrop").addEventListener("click", (e) => {
    the X leaves the guest in the chat. Anything that needs an account
    (send, DM, friend, report, create room, locked rooms, private views)
    calls requireLogin(), which reopens the overlay. */
+/* ---------- Splash (v25) ----------
+   The orange AVACS splash covers the screen while Firebase boots.
+   It fades out the first time auth resolves; a 2.5s fallback hides
+   it no matter what so it can never block entry. */
+let splashHidden = false;
+function hideSplash() {
+  if (splashHidden) return;
+  splashHidden = true;
+  const sp = $("splash");
+  if (!sp) return;
+  sp.classList.add("hide");
+  setTimeout(() => { sp.hidden = true; }, 400);
+}
+setTimeout(hideSplash, 2500);
+
 function openAuthOverlay() {
   showAuthForm("connectForm");
   $("authView").hidden = false;
@@ -389,6 +422,7 @@ function isOnline(u) {
 setInterval(() => { if (state.user || state.guest) renderUserLists(); }, 30_000);
 
 onAuthStateChanged(auth, async (user) => {
+  hideSplash();
   state.user = user;
   if (!user) { await enterGuestMode(); return; }
   // Right after registration the profile-setup screen runs first.
@@ -433,7 +467,7 @@ async function enterApp() {
   $("adminToolBtn").hidden = state.profile.role !== "admin";
   $("announceBtn").hidden = state.profile.role !== "admin";
   $("msgInput").readOnly = false;
-  $("msgInput").placeholder = "মেসেজ লেখো...";
+  $("msgInput").placeholder = "";
   setOnline(true);
   fillProfileForm();
   await seedBuiltinRooms();
@@ -441,6 +475,15 @@ async function enterApp() {
   subscribeDmBadge(); // re-attached on every login + badge computed at once
   subscribeFriendRequests();
   await joinRoom(state.currentRoomId, true);
+  // v25: AVACS posts "👑Riad [joined room]" when you enter the app.
+  try {
+    await addDoc(collection(db, "messages"), {
+      roomId: state.currentRoomId, type: "system", senderId: state.user.uid,
+      roomPublic: !state.currentRoom.locked,
+      text: `${state.profile.nickname} [joined room]`,
+      createdAt: serverTimestamp()
+    });
+  } catch (_) { /* the join line is best-effort */ }
   showView("community");
   // On phones the panel is a drawer over the chat — start with the chat
   // visible; the user opens panels from the toolbar when needed.
@@ -459,7 +502,7 @@ async function enterGuestMode() {
   $("friendList").innerHTML = "<li>লগইন করে বন্ধু দেখো।</li>";
   $("friendReqList").innerHTML = "";
   $("msgInput").readOnly = true;
-  $("msgInput").placeholder = "লগইন করে মেসেজ পাঠাও";
+  $("msgInput").placeholder = "";
   subscribeLive();
   await joinRoom("lobby", true);
   showView("community");
@@ -493,7 +536,7 @@ $("authClose").addEventListener("click", closeAuthOverlay);
 $("loginBtn").addEventListener("click", () => openAuthOverlay());
 $("changeNickBtn").addEventListener("click", () => {
   $("connectNickname").value = ""; $("connectPassword").value = "";
-  $("connectNickname").focus();
+  openFieldDialog({ title: "Enter your nick or ID", type: "text", target: $("connectNickname") });
 });
 
 // No email here, so a forgotten password is recovered with admin help
@@ -545,7 +588,7 @@ $("backToLogin").addEventListener("click", () => showAuthForm("connectForm"));
 $("invalidPwCorrect").addEventListener("click", () => {
   closeModals();
   $("connectPassword").value = "";
-  $("connectPassword").focus();
+  openFieldDialog({ title: "Enter password", type: "password", target: $("connectPassword") });
 });
 $("invalidPwForgot").addEventListener("click", () => {
   closeModals();
@@ -774,6 +817,8 @@ async function joinRoom(roomId, initial = false) {
   state.currentRoom = room;
   $("roomTitle").textContent = room.nameBn || room.name;
   $("roomMeta").textContent = `${room.category || ""} • ${room.desc || ""}`;
+  // v25: the green slogan banner sits at the top of the chat log in the Lobby.
+  $("sloganBanner").hidden = roomId !== "lobby";
   $("roomMembersBtn").onclick = () => { renderMembers(); openModal("membersModal"); };
   renderRoomLists();
 
@@ -807,20 +852,29 @@ function renderChatLog(messages) {
      the first render of a room gets the whole-log room-swap fade instead. */
   const isInitial = state.renderedMsgIds.size === 0;
   let lastDate = "";
+  // v25: AVACS rows are "👑Name text" — no colon, no timestamp — and
+  // ONLY the latest row gets the full-width rounded teal bar.
+  const lastId = messages.length ? messages[messages.length - 1].id : null;
   log.innerHTML = messages.map(m => {
     const date = fmtDate(m.createdAt);
     const sep = date && date !== lastDate ? `<div class="date-sep">${date}</div>` : "";
     lastDate = date || lastDate;
     const newCls = (!isInitial && !state.renderedMsgIds.has(m.id)) ? " msg-new" : "";
+    const latestCls = m.id === lastId ? " latest" : "";
     if (m.type === "system") {
       const sender = state.usersById[m.senderId];
-      return sep + `<div class="line sys${newCls}"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(m.text)}</b></div>`;
+      // System text is "{nick} [moved to room 'X']" / "{nick} [joined room]":
+      // the name keeps its colour, the bracket part is black (video).
+      const cut = (m.text || "").indexOf(" [");
+      const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
+      const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
+      return sep + `<div class="line sys${newCls}${latestCls}"><span class="crown">👑</span><b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
-      : esc(m.text);
-    return sep + `<div class="line${newCls}"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span>: ${body}<span class="time">${fmtTime(m.createdAt)}</span></div>`;
+      : renderSmileys(m.text);
+    return sep + `<div class="line${newCls}${latestCls}"><span class="crown">👑</span><span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
   }).join("");
   state.renderedMsgIds = new Set(messages.map(m => m.id));
   if (isInitial) {
@@ -849,6 +903,7 @@ async function sendMessage() {
       roomPublic: !state.currentRoom.locked,
       text, createdAt: serverTimestamp()
     });
+    closeModals(); // v25: the "Message to chat" popup closes after sending
   } catch (err) {
     $("msgInput").value = text; // put the text back so it isn't lost
     toast("মেসেজ পাঠানো যায়নি: " + (err.code || err.message));
@@ -895,27 +950,72 @@ async function stopTyping() {
   if (!state.user || !state.currentRoomId) return;
   deleteDoc(doc(db, "typing", `${state.currentRoomId}_${state.user.uid}`)).catch(() => {});
 }
-/* Image upload */
-$("imgInput").addEventListener("change", async (e) => {
-  if (requireLogin()) { e.target.value = ""; return; }
-  const file = e.target.files[0]; if (!file || !state.currentRoom) return;
-  toast("ছবি আপলোড হচ্ছে...");
-  const snap = await uploadBytes(ref(storage, `chat/${state.currentRoomId}/${Date.now()}_${file.name}`), file);
-  const url = await getDownloadURL(snap.ref);
-  await addDoc(collection(db, "messages"), {
-    roomId: state.currentRoomId, type: "image", senderId: state.user.uid,
-    roomPublic: !state.currentRoom.locked,
-    text: "", imageUrl: url, createdAt: serverTimestamp()
-  });
-  e.target.value = "";
-});
+/* ---------- v25: AVACS composer — pencil FAB + "Message to chat" popup ----------
+   The FAB opens the black composer popup; Send (sendMessage) closes
+   it after posting. "Add smiley" swaps to the picker modal (one
+   modal at a time, via openModal); Insert returns to the composer. */
+function openMsgComposer() {
+  if (requireLogin()) return;
+  openModal("msgModal");
+  $("msgInput").focus();
+}
+$("composeFab").addEventListener("click", openMsgComposer);
+$("addSmileyBtn").addEventListener("click", () => { openModal("smileyModal"); });
 
-/* Emoji panel */
-$("emojiPanel").innerHTML = EMOJIS.map(e => `<span>${e}</span>`).join("");
-$("emojiBtn").addEventListener("click", () => { $("emojiPanel").hidden = !$("emojiPanel").hidden; });
-$("emojiPanel").addEventListener("click", (e) => {
-  if (e.target.tagName === "SPAN") { $("msgInput").value += e.target.textContent; $("msgInput").focus(); }
+/* ---------- v25: "Choose smiley" picker ---------- */
+let selectedSmiley = null;
+function renderSmileyGrid() {
+  $("smileyGrid").innerHTML = (window.SMILEYS || []).map(s =>
+    `<button type="button" class="smiley-cell" data-code="${esc(s.code)}" title="${esc(s.code)}" aria-label="${esc(s.name)}">${s.svg}</button>`).join("");
+}
+renderSmileyGrid();
+$("smileyGrid").addEventListener("click", (e) => {
+  const cell = e.target.closest(".smiley-cell");
+  if (!cell) return;
+  document.querySelectorAll(".smiley-cell").forEach(c => c.classList.toggle("selected", c === cell));
+  selectedSmiley = cell.dataset.code;
+  // Small tooltip with the code, floating under the tapped smiley (video).
+  const tip = $("smileyTip");
+  tip.textContent = selectedSmiley;
+  tip.hidden = false;
+  const grid = $("smileyGrid");
+  tip.style.left = Math.min(Math.max(cell.offsetLeft, 4), grid.offsetWidth - 70) + "px";
+  tip.style.top = (cell.offsetTop + cell.offsetHeight + 4) + "px";
 });
+$("smileyInsertBtn").addEventListener("click", () => {
+  if (!selectedSmiley) { toast("একটা স্মাইলি বেছে নাও।"); return; }
+  $("msgInput").value += selectedSmiley; // codes go in as text, e.g. ":1867:"
+  closeModals();
+  openModal("msgModal");
+  $("msgInput").focus();
+});
+$("smileyCloseAllBtn").addEventListener("click", () => { selectedSmiley = null; closeModals(); });
+
+/* ---------- v25: tap-to-open field dialogs (AVACS login) ----------
+   Tapping "Your nick" / "Password" in the Registration popup opens a
+   black dialog ("Enter your nick or ID" / "Enter password") with a
+   white orange-bordered input; OK writes the value back into the
+   popup field. The fields are readonly so the phone keyboard never
+   opens directly on them. */
+let fieldDialogTarget = null;
+function openFieldDialog({ title, type, target }) {
+  fieldDialogTarget = target;
+  $("fieldDialogTitle").textContent = title;
+  const input = $("fieldDialogInput");
+  input.type = type;
+  input.value = target.value;
+  openModal("fieldDialog");
+  input.focus();
+  input.select();
+}
+$("connectNickname").addEventListener("click", () => openFieldDialog({ title: "Enter your nick or ID", type: "text", target: $("connectNickname") }));
+$("connectPassword").addEventListener("click", () => openFieldDialog({ title: "Enter password", type: "password", target: $("connectPassword") }));
+$("fieldDialogOk").addEventListener("click", () => {
+  if (fieldDialogTarget) fieldDialogTarget.value = $("fieldDialogInput").value;
+  closeModals();
+});
+$("fieldDialogCancel").addEventListener("click", closeModals);
+$("fieldDialogInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("fieldDialogOk").click(); });
 
 /* ---------- Create room ---------- */
 $("createRoomBtn").addEventListener("click", () => { if (requireLogin()) return; openModal("roomModal"); });
@@ -1100,7 +1200,7 @@ async function openDm(peer) {
     $("dmLog").innerHTML = snap.docs.map(d => {
       const m = d.data();
       const mine = m.senderId === state.user.uid;
-      return `<div class="bubble ${mine ? "mine" : ""}">${esc(m.text)}<span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
+      return `<div class="bubble ${mine ? "mine" : ""}">${renderSmileys(m.text)}<span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
     }).join("");
     $("dmLog").scrollTop = $("dmLog").scrollHeight;
     // Mark peer messages as read.
