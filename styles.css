@@ -26,8 +26,19 @@
   --toolbar-h: 72px;     /* height of the standalone toolbar row (balls + room for the M/F capsule hanging below) */
   --strip-h: 30px;       /* v30: height of the fixed green announcement strip at the very top */
 }
-html, body { height: 100%; }
+html { height: 100%; }
 body {
+  /* v47: fixed app shell — the page itself NEVER scrolls. body is a
+     100dvh flex column (strip / banner / toolbar / view); ONLY the
+     room log scrolls internally. This is what Riad's video 8 asked
+     for: the top 8 options stay at the top, the composer stays at
+     the bottom, only the messages scroll. (The old sticky toolbar +
+     100dvh layout calc let the whole page scroll: the chat area
+     grew with its content, and body{height:100%} capped the sticky
+     range to ~one viewport, so the toolbar scrolled away.) */
+  display: flex; flex-direction: column;
+  height: 100%; height: 100dvh;
+  overflow: hidden;
   font-family: "Hind Siliguri", "Noto Sans Bengali", "Segoe UI", Arial, sans-serif;
   background: #cfcfcf;
   color: var(--text);
@@ -66,13 +77,15 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* v27: the dark header bar is gone (AVACS has none) — the toolbar is
    the top of the page. The round options sit directly on the room
    white, with NO dark/black band between the toolbar and the chat log.
-   Sticky right below the green strip (top: var(--strip-h)); the
-   slide-down entrance still works. */
+   v47: the toolbar is an in-flow flex child of the body shell
+   (position: relative, so the sliding tip bubble still anchors to
+   it) — it can never scroll away now, because the page never
+   scrolls. The old `position: sticky` is gone. */
 .toolbar {
   display: flex; gap: 8px; align-items: center; justify-content: center;
   height: var(--toolbar-h); padding: 4px 14px 20px;
   background: var(--grey-bg);
-  position: sticky; top: var(--strip-h); z-index: 49;
+  position: relative; z-index: 49; flex: none;
   overflow: visible;
 }
 
@@ -378,14 +391,20 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .file-btn { display: inline-flex; align-items: center; }
 
 /* ---------- Views / layout ---------- */
-.view { min-height: calc(100dvh - var(--toolbar-h) - var(--strip-h)); }
+/* v47: the app view is the flex:1 child of the body shell — it takes
+   whatever height is left after the header and never makes the page
+   scroll. (.view's old 100dvh-minus-header calc is gone: the header
+   height varies — the strip hides when it has no text, the entry
+   banner shows only at login — so a fixed calc was always wrong.
+   #authView is a fixed overlay and needs no height at all.) */
+#appView { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #appView .layout {
   display: grid; grid-template-columns: 258px minmax(0, 1fr) 302px;
-  height: calc(100dvh - var(--toolbar-h) - var(--strip-h));
+  flex: 1; min-height: 0;
 }
 .sidebar {
   background: var(--grey-panel); border-right: 1px solid var(--border);
-  overflow-y: auto; padding: 12px 10px;
+  overflow-y: auto; padding: 12px 10px; min-height: 0;
 }
 .side-block { margin-bottom: 20px; }
 .side-block h2 {
@@ -420,7 +439,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* ---------- Chat area: classic flat log on grey ---------- */
 .chat-area {
   display: flex; flex-direction: column; background: var(--grey-bg);
-  min-width: 0; position: relative;
+  min-width: 0; min-height: 0; position: relative;
 }
 /* v27: the room header row is gone (AVACS has none). */
 /* Live online male/female counts: ONE split capsule like the AVACS video —
@@ -461,15 +480,16 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    page, above the toolbar, in every frame of Riad's third video.
    Background #41ac0e, black text, scrolling marquee. Shows the latest
    announcement if one exists, else the current room's description
-   (JS: updateTopStrip). Sticky at top: 0 so it never scrolls away;
-   the toolbar sticks right below it. Replaces the old amber
+   (JS: updateTopStrip). v47: an in-flow flex child of the body shell
+   (position: relative) — it never scrolls away now, because the page
+   never scrolls. The old `position: sticky` is gone. Replaces the old amber
    .announce-bar inside the chat area. */
 .top-strip {
   background: #41ac0e; color: #000;
   height: var(--strip-h); line-height: var(--strip-h);
   overflow: hidden; white-space: nowrap;
   font-size: 14px; font-weight: 700;
-  position: sticky; top: 0; z-index: 50;
+  position: relative; z-index: 50; flex: none;
 }
 .top-strip span {
   display: inline-block; padding-left: 8px;
@@ -480,7 +500,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   to { transform: translateX(-100%); }
 }
 .chat-log {
-  flex: 1; overflow-y: auto; padding: 12px 16px;
+  flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px;
   line-height: 1.6; font-size: 16px; scrollbar-width: thin; scrollbar-color: #8f8f8f transparent;
 }
 .chat-log::-webkit-scrollbar { width: 9px; }
@@ -523,7 +543,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .composer .primary-btn { padding: 10px 18px; flex: none; }
 
 /* ---------- Right panel ---------- */
-.panel { background: #fff; border-left: 1px solid var(--border); overflow-y: auto; padding: 16px 14px; }
+.panel { background: #fff; border-left: 1px solid var(--border); overflow-y: auto; padding: 16px 14px; min-height: 0; }
 .panel-view h2 { font-size: 17px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
 .panel-close {
   display: none;
@@ -781,16 +801,17 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #authView { padding: 16px 12px; }
   .auth-card { width: min(360px, 92vw); }
   .auth-card { padding: 0 14px 14px; }
-  /* v29: on phones the pencil FAB is fixed to the visible viewport.
+  /* v29/v47: on phones the pencil FAB is fixed to the visible viewport.
      Android Chrome's 100vh includes the URL-bar area, so the absolute
      FAB (anchored to the bottom of the 100vh-tall chat area) slid
      below the fold whenever the URL bar showed. Fixed keeps it at the
      bottom-right of the screen while scrolling, like AVACS. The
      sidebar is hidden ≤620px, so viewport-right == chat-right here.
-     (v30: the layout itself now uses 100dvh — the visible viewport
-     height — so the page no longer scrolls at all; the fixed FAB
-     rule stays as a belt-and-braces for the phone viewport.) */
-  .compose-fab { position: fixed; right: 16px; bottom: 16px; }
+     (v47: the actual `position: fixed` rule moved to just after the
+     base .compose-fab rule below — it used to live HERE, above the
+     base rule, so the base `position: absolute` (later in the file,
+     same specificity) silently overrode it and the FAB was never
+     fixed at all. That was the video-8 bug.) */
   .chat-log { font-size: 15px; }
   .composer { padding: 8px; gap: 5px; }
   .composer .primary-btn { padding: 9px 13px; font-size: 14px; }
@@ -866,8 +887,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .slogan-banner b { color: #111; }
 /* The entry strip sits flush at the very top of the page, full width,
-   no rounded corners — a plain top strip above the toolbar. */
-.entry-banner { margin: 0; border-radius: 0; }
+   no rounded corners — a plain top strip above the toolbar. v47: a
+   flex child of the body shell — it takes space only while shown
+   (entry state) and the view below shrinks to fit. */
+.entry-banner { margin: 0; border-radius: 0; flex: none; }
 
 /* --- Pencil compose FAB (light-blue circle, bottom-right of chat) --- */
 .compose-fab {
@@ -880,6 +903,20 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .compose-fab svg { width: 26px; height: 26px; }
 .compose-fab:active { transform: scale(.94); }
+/* v47: on phones the FAB is fixed to the viewport — ALWAYS visible at
+   the bottom-right, whether the log is at its top or its bottom.
+   ROOT CAUSE of the video-8 bug: this rule used to live in the
+   ≤620px media query ABOVE this base rule, so the base
+   `position: absolute` (later in the file, same specificity)
+   silently overrode it and the FAB sat at the bottom of the tall
+   chat area, visible only at the bottom of the log. It MUST stay
+   AFTER the base rule. No ancestor of the FAB has transform/filter/
+   perspective (verified), so fixed works. On desktop the FAB stays
+   absolute inside .chat-area (bottom-right of the chat column,
+   clear of the panel). */
+@media (max-width: 620px) {
+  .compose-fab { position: fixed; right: 16px; bottom: 16px; }
+}
 
 /* --- AVACS black dialogs ("Message to chat", field dialogs) ---
    Black rounded card, white bold title (left), white input with an
