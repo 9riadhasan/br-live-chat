@@ -359,7 +359,6 @@ function showView(name) {
   if (el) el.hidden = false;
   document.querySelectorAll(".tool-btn").forEach(b => b.classList.toggle("active", b.dataset.view === name));
   markLive(document.querySelector(`.tool-btn[data-view="${name}"]`));
-  if (window.innerWidth <= 620 && name === "rooms") $("sidebar").classList.toggle("open");
   if (name === "admin") renderAdmin();
   if (name === "leaderboard") renderLeaderboard();
   if (name === "messages") renderDmList();
@@ -729,7 +728,7 @@ function isOnline(u) {
 /* Re-render the user lists every 30s (unchanged in v35 — a local
    re-render from cached data, no Firestore cost), so a user whose
    heartbeat stopped drops off the online list promptly. */
-setInterval(() => { if (state.user || state.guest) renderUserLists(); }, 30_000);
+setInterval(() => { if (state.user || state.guest) renderToolbarCounts(); }, 30_000);
 
 onAuthStateChanged(auth, async (user) => {
   hideSplash();
@@ -783,7 +782,7 @@ async function enterApp() {
   setOnline(true);
   subscribeLive();
   subscribeDmBadge(); // re-attached on every login + badge computed at once
-  subscribeFriendRequests();
+  subscribeFriends(); // v49: friends subscription only (keeps state.friendIds fresh for the PM filter)
   await joinDefaultRoom(true);
   // v25: AVACS posts "Riad [joined room]" when you enter the app.
   // No room (empty state) → no join line.
@@ -797,7 +796,9 @@ async function enterApp() {
       });
     } catch (_) { /* the join line is best-effort */ }
   }
-  showView("community");
+  showView("rooms"); // v49: the Community panel view is gone — the
+  // Chat rooms panel is the default view on entry (its list + Find
+  // are the rooms home now). On phones the panel starts hidden (below).
   // On phones the panel is a drawer over the chat — start with the chat
   // visible; the user opens panels from the toolbar when needed.
   if (window.innerWidth <= 900) hidePanel();
@@ -817,13 +818,11 @@ async function enterGuestMode() {
   $("appView").hidden = false; $("meBox").hidden = true;
   $("adminToolBtn").hidden = true; $("announceBtn").hidden = true;
   $("purseAdminSection").hidden = true; // v45: no admin access for guests
-  $("friendList").innerHTML = "<li>Log in to see friends.</li>";
-  $("friendReqList").innerHTML = "";
   $("msgInput").readOnly = true;
   $("msgInput").placeholder = "";
   subscribeLive();
   await joinDefaultRoom(true);
-  showView("community");
+  showView("rooms"); // v49: the Community panel view is gone (see enterApp)
   if (window.innerWidth <= 900) hidePanel();
   openAuthOverlay();
 }
@@ -1231,7 +1230,7 @@ $("chatColorApplyBtn").addEventListener("click", async () => {
 /* ---------- PM filter enforcement ----------
    A user with pmFilter "contacts" accepts private messages from
    friends only. Friends = the friends collection (members [uidA,
-   uidB]); state.friendIds is kept fresh by renderFriendList. The
+   uidB]); state.friendIds is kept fresh by refreshFriendIds. The
    gate lives in openDm (new conversations) + sendDm (re-check). */
 async function isFriend(uid) {
   if (!state.user || !uid || uid === state.user.uid) return false;
@@ -1256,34 +1255,18 @@ function subscribeRooms() {
   onSnapshot(query(collection(db, "rooms"), orderBy("createdAt")), (snap) => {
     state.roomsLoaded = true; // v48: joinDefaultRoom waits for this, not for a room count
     state.rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderRoomLists();
+    renderRoomsPanel(); // v49: the sidebar room list is gone — the panel is the only room list
   }, (err) => {
     console.error("rooms listener:", err);
     toast("Rooms could not be loaded: " + (err.code || err.message));
   });
 }
 
-function renderRoomLists() {
-  const filter = ($("roomSearch").value || "").toLowerCase();
-  // Guests see only public rooms — locked rooms stay hidden from them.
-  const visible = state.rooms.filter(r => !(state.guest && r.locked));
-  const list = visible.filter(r => !filter || r.name.toLowerCase().includes(filter) || (r.nameBn || "").includes(filter));
-  $("roomList").innerHTML = list.map(r => `
-    <li data-room="${r.id}" class="${r.id === state.currentRoomId ? "active" : ""}">
-      ${r.locked ? "🔒" : "🏠"} ${esc(r.nameBn || r.name)}
-      <span class="count">${r.memberCount || 0}</span>
-    </li>`).join("");
-  // v48: the rooms PANEL is rendered by renderRoomsPanel() (AVACS
-  // layout) — the old #allRoomsList plain list is gone.
-  renderRoomsPanel();
-  // Sidebar rows join the room directly (quick join); the panel's own
-  // rows are bound by renderRoomsPanel (they open the About popup).
-  $("roomList").querySelectorAll("[data-room]").forEach(el => {
-    el.addEventListener("click", () => tryJoinRoom(el.dataset.room));
-  });
-}
-
-$("roomSearch").addEventListener("input", renderRoomLists);
+/* v49: the sidebar room list (renderRoomLists + the "Search rooms"
+   field) is GONE — Riad: the Chat rooms panel already has rooms, so
+   the sidebar needs none. Rooms live ONLY in the Chat rooms panel
+   (renderRoomsPanel), and room switching happens there. The current
+   room's name/desc are shown in the top strip. */
 
 async function tryJoinRoom(roomId) {
   const room = state.rooms.find(r => r.id === roomId);
@@ -1365,8 +1348,8 @@ async function joinRoom(roomId, initial = false) {
   // v21: forget the old room's message ids so the new room's first
   // render counts as "initial" (whole-log fade, no per-row pop).
   state.renderedMsgIds.clear();
-  // On phones, close the drawers so the chat itself is visible.
-  if (window.innerWidth <= 900) { hidePanel(); $("sidebar").classList.remove("open"); }
+  // On phones, close the panel drawer so the chat itself is visible.
+  if (window.innerWidth <= 900) hidePanel();
   const prevId = state.lastRoomId;
   state.currentRoomId = roomId;
   state.currentRoom = room;
@@ -1378,7 +1361,7 @@ async function joinRoom(roomId, initial = false) {
   }
   // v27: no room header row any more (AVACS has none) — the room is
   // named by the "[moved to room ...]" system lines and the rooms panel.
-  renderRoomLists();
+  renderRoomsPanel(); // v49: the sidebar room list is gone; the panel is the only room list
 
   // Classic AVACS system line when moving rooms (not on first join).
   // Guests never write: there is no user to attribute the line to.
@@ -1610,7 +1593,9 @@ $("fieldDialogCancel").addEventListener("click", () => {
 $("fieldDialogInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("fieldDialogOk").click(); });
 
 /* ---------- Create room ---------- */
-$("createRoomBtn").addEventListener("click", () => { if (requireLogin()) return; openModal("roomModal"); });
+/* v49: the create form is opened ONLY from the list views' Menu
+   (roomMenuCreateBtn) — the sidebar / main-panel "+ New room"
+   buttons are gone (Riad: AVACS has none there). */
 $("newRoomLocked").addEventListener("change", (e) => { $("newRoomPwWrap").hidden = !e.target.checked; });
 $("createRoomForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1652,9 +1637,17 @@ $("createRoomForm").addEventListener("submit", async (e) => {
    v48 — AVACS CHAT ROOMS PANEL (measured from Riad's video 9, ~30s):
    "Chat rooms" panel — 3 top rooms, Favourites rooms (Where I am
    owner / Where I am moderator / Which I created + my favourited
-   rooms), Public, Private (top 7 inline), Find by Room ID + Enter,
-   Enter in room / Menu pills. Tapping a room opens the About room
-   popup; More opens More actions; Find queries by numeric Room ID.
+   rooms), Public, Private (top 7 inline), Find by Room ID + Enter.
+   Tapping a room opens the About room popup; More opens More
+   actions; Find queries by numeric Room ID.
+   v49 (Riad's 2026-12-06 correction): the main panel has ONLY a
+   single centered "Enter" pill at the bottom — no "+ New room", no
+   "Enter in room", no "Menu" (AVACS has none there); the sidebar
+   Rooms section has no "+ New room" either. "Enter in room" + "Menu"
+   live in the list views (Public / Private / filter lists); Menu
+   opens a small menu with "Create a new room" — the ONLY
+   room-creation entry point. "Enter" enters the selected room
+   (default: the top room).
    Room IDs are sequential numbers in creation order (meta/counters
    .roomCount = the HIGHEST ASSIGNED roomId, same principle as the
    userCount BR-ID counter). The default room is the "Community room"
@@ -1750,29 +1743,48 @@ function roomRowHtml(r) {
     <span class="rooms-name">${r.locked ? LOCK_SVG : ""}${esc(roomDisplayName(r))}</span>
     <span class="rooms-count">${roomMF(r.id)}</span></button>`;
 }
-function roomsSecHead(label, action) {
-  if (action) return `<div class="rooms-sec-head tappable" data-sechead="${action}"><span>${esc(label)}</span><span></span></div>`;
+/* v49 text design: "Favourites rooms" is the ONLY gradient bar (white
+   bold on blue/purple — see styles.css). Public/Private are plain
+   bold-black rows (roomsRowHead), like AVACS. */
+function roomsSecHead(label) {
   return `<div class="rooms-sec-head"><span>${esc(label)}</span><span></span></div>`;
+}
+function roomsRowHead(label, action) {
+  return `<button type="button" class="rooms-row" data-sechead="${action}"><span class="rooms-name">${esc(label)}</span><span class="rooms-count"></span></button>`;
 }
 function renderRoomsPanel() {
   const body = $("roomsPanelBody");
   if (!body) return;
+  const visible = visibleRooms();
+  const top = [...visible].sort(byOccupantsDesc).slice(0, 3);
+  // v49: "Enter" enters the selected room — default to the top room so
+  // it always works (AVACS's main panel has only Enter). A stale
+  // selection (room deleted / hidden for guests) resets the same way;
+  // an explicit selection of any visible room is kept.
+  if (!visible.some(r => r.id === state.roomsSelectedId) && top.length) state.roomsSelectedId = top[0].id;
   const sig = roomsPanelSignature();
   if (sig === roomsPanelSig) return; // unchanged — keep the panel's scroll + selection
   roomsPanelSig = sig;
-  const top = [...visibleRooms()].sort(byOccupantsDesc).slice(0, 3);
   const favs = visibleRooms().filter(r => isFavRoom(r.id));
   const privates = visibleRooms().filter(r => r.locked).sort(byOccupantsDesc).slice(0, 7);
+  // v49 text design: tan dividers between the sections, exactly where
+  // AVACS has them (after the top 3, after the Favourites group,
+  // after the Private head, after the private top 7).
+  const privateSection = state.guest ? "" : `${roomsRowHead("Private", "private")}
+    <div class="rooms-divider"></div>
+    ${privates.map(roomRowHtml).join("")}`;
   body.innerHTML = `
     ${top.map(roomRowHtml).join("")}
+    <div class="rooms-divider"></div>
     ${roomsSecHead("Favourites rooms")}
     <button type="button" class="rooms-row" data-filter="owner"><span class="rooms-name">Where I am owner</span><span class="rooms-count"></span></button>
     <button type="button" class="rooms-row" data-filter="moderator"><span class="rooms-name">Where I am moderator</span><span class="rooms-count"></span></button>
     <button type="button" class="rooms-row" data-filter="created"><span class="rooms-name">Which I created</span><span class="rooms-count"></span></button>
     ${favs.map(roomRowHtml).join("")}
-    ${roomsSecHead("Public", "public")}
-    ${state.guest ? "" : `${roomsSecHead("Private", "private")}
-    ${privates.map(roomRowHtml).join("")}`}
+    <div class="rooms-divider"></div>
+    ${roomsRowHead("Public", "public")}
+    ${privateSection}
+    <div class="rooms-divider"></div>
     <button type="button" class="rooms-row" data-action="find"><span class="rooms-name">Find by Room ID</span><span class="rooms-count"></span></button>`;
   body.querySelectorAll("[data-room]").forEach(el => el.addEventListener("click", () => {
     const room = state.rooms.find(r => r.id === el.dataset.room);
@@ -1924,6 +1936,19 @@ function openWhoInRoom(room) {
   openModal("roomWhoModal", { stack: true });
 }
 
+/* v49: the Community toolbar button (1st of 8) opens the current
+   room's online users — the v48 "Who in the room" list (avatar +
+   name + ID, tap a row for the profile). The sidebar + the Community
+   panel view are gone; this is the button's only job now, and it is
+   deliberately NOT a new full in-room user-list feature — that comes
+   later (Riad 2026-12-06 ~22:58). Guests see the room's online users
+   too (they are not counted themselves — no users doc). */
+function openCommunityUsers() {
+  const room = state.currentRoom || state.rooms.find(r => r.id === defaultRoomId());
+  if (!room) return toast("No room to show.");
+  openWhoInRoom(room);
+}
+
 /* ---------- Find by Room ID ---------- */
 function openRoomIdDialog() {
   $("roomIdInput").value = "";
@@ -1951,17 +1976,15 @@ $("roomIdCancelBtn").addEventListener("click", closeTopModal);
 $("roomIdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("roomIdFindBtn").click(); });
 
 /* ---------- Rooms panel + list popup pills ---------- */
+/* v49: the main panel has ONLY "Enter" (AVACS) — it enters the
+   selected room (default: the top room, set by renderRoomsPanel).
+   "Enter in room" + "Menu" live in the list views; Menu opens the
+   room menu whose only entry is "Create a new room". */
 $("roomsPanelClose").addEventListener("click", hidePanel);
-$("roomsCreateBtn").addEventListener("click", () => { if (requireLogin()) return; openModal("roomModal"); });
 $("roomsEnterBtn").addEventListener("click", () => {
   const r = selectedRoom();
   if (!r) return toast("Choose a room first.");
   tryJoinRoom(r.id);
-});
-$("roomsMenuBtn").addEventListener("click", () => {
-  const r = selectedRoom();
-  if (!r) return toast("Choose a room first.");
-  openMoreActions(r);
 });
 $("roomListEnterBtn").addEventListener("click", () => {
   const r = selectedRoom();
@@ -1969,9 +1992,11 @@ $("roomListEnterBtn").addEventListener("click", () => {
   closeModals(); tryJoinRoom(r.id);
 });
 $("roomListMenuBtn").addEventListener("click", () => {
-  const r = selectedRoom();
-  if (!r) return toast("Choose a room first.");
-  openMoreActions(r, { stack: true });
+  openModal("roomMenuModal", { stack: true });
+});
+$("roomMenuCreateBtn").addEventListener("click", () => {
+  if (requireLogin()) return;
+  openModal("roomModal"); // closes the menu + list, opens the create form
 });
 $("roomListPrevBtn").addEventListener("click", () => {
   if (!state.roomList) return;
@@ -2007,7 +2032,7 @@ function subscribeUsers() {
       if (!data.nickname) return; // skip placeholder / seed docs
       state.usersById[d.id] = { uid: d.id, ...data };
     });
-    renderUserLists();
+    renderToolbarCounts(); // v49: only the toolbar M/F capsule is left (the sidebar lists are gone)
     renderRoomsPanel(); // v48: the M/F counts follow the users snapshot live
     // Live ban enforcement: if an admin banned me while I am online,
     // sign out at once instead of waiting for the next login.
@@ -2033,20 +2058,16 @@ function userRow(u) {
   </li>`;
 }
 
-function renderUserLists() {
+/* v49: was renderUserLists — the sidebar (Online list, Friends list)
+   and the Community panel view (all-users list) are gone. The only
+   live counts left are the toolbar M/F capsule badges (male/female
+   online, including yourself — like the AVACS blue/pink pills).
+   Gender "" or "other" is counted in neither. */
+function renderToolbarCounts() {
   const all = Object.values(state.usersById);
-  const online = all.filter(u => isOnline(u) && u.uid !== state.user?.uid);
-  $("onlineCount").textContent = online.length;
-  $("onlineList").innerHTML = online.map(userRow).join("") || "<li>No one is online.</li>";
-  $("allUsersList").innerHTML = all.filter(u => u.uid !== state.user?.uid).map(userRow).join("");
-  // Live online male/female counts in the big header-bar badges (totals,
-  // including yourself — like the reference's blue/pink pills). Gender
-  // "" or "other" is counted in neither.
   const onlineAll = all.filter(u => isOnline(u));
   $("maleCount").textContent = onlineAll.filter(u => u.gender === "male").length;
   $("femaleCount").textContent = onlineAll.filter(u => u.gender === "female").length;
-  bindUserRows($("onlineList")); bindUserRows($("allUsersList"));
-  renderFriendList();
 }
 function bindUserRows(root) {
   root.querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openProfile(el.dataset.uid)));
@@ -2076,37 +2097,24 @@ async function sendFriendRequest(u) {
   toast("Friend request sent.");
 }
 
-function subscribeFriendRequests() {
-  onSnapshot(query(collection(db, "friendRequests"), where("toId", "==", state.user.uid), where("status", "==", "pending")), (snap) => {
-    $("friendReqList").innerHTML = snap.docs.map(d => {
-      const req = { id: d.id, ...d.data() };
-      const from = state.usersById[req.fromId] || { nickname: "?", brId: "" };
-      return `<li><img src="${avatarOf(from)}"><span class="uname">${esc(from.nickname)}</span>
-        <button class="mini-btn" data-accept="${req.id}">Accept</button>
-        <button class="mini-btn" data-decline="${req.id}">Decline</button></li>`;
-    }).join("") || "<li>No requests.</li>";
-    $("friendReqList").querySelectorAll("[data-accept]").forEach(b => b.addEventListener("click", () => respondFriendRequest(b.dataset.accept, true)));
-    $("friendReqList").querySelectorAll("[data-decline]").forEach(b => b.addEventListener("click", () => respondFriendRequest(b.dataset.decline, false)));
-  });
-  onSnapshot(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)), () => renderFriendList());
+/* v49: was subscribeFriendRequests — the sidebar (incl. the Friend
+   requests list) is gone, so the friendRequests subscription goes with
+   it. The only friends subscription left is the one keeping
+   state.friendIds fresh for the v45 PM filter ("Accept from Contact
+   Book only"). Friend requests still arrive in Firestore; there is no
+   UI to accept them until a later version. No Firestore data is
+   deleted. */
+function subscribeFriends() {
+  onSnapshot(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)), () => refreshFriendIds());
 }
-async function respondFriendRequest(reqId, accept) {
-  const reqSnap = await getDoc(doc(db, "friendRequests", reqId));
-  if (!reqSnap.exists()) return;
-  const req = reqSnap.data();
-  await updateDoc(doc(db, "friendRequests", reqId), { status: accept ? "accepted" : "declined" });
-  if (accept) {
-    await addDoc(collection(db, "friends"), { members: [req.fromId, req.toId], createdAt: serverTimestamp() });
-    toast("You have a new friend! 🎉");
-  }
-}
-async function renderFriendList() {
+
+/* v49: was renderFriendList — the sidebar friend list is gone, but the
+   PM filter still needs state.friendIds. Keeps the Firestore read and
+   the friendIds set; writes no DOM. */
+async function refreshFriendIds() {
   if (!state.user) return;
   const snap = await getDocs(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)));
-  const friendIds = snap.docs.flatMap(d => d.data().members).filter(id => id !== state.user.uid);
-  state.friendIds = new Set(friendIds); // v45: PM filter checks this (isFriend)
-  $("friendList").innerHTML = friendIds.map(id => state.usersById[id]).filter(Boolean).map(userRow).join("") || "<li>No friends yet.</li>";
-  bindUserRows($("friendList"));
+  state.friendIds = new Set(snap.docs.flatMap(d => d.data().members).filter(id => id !== state.user.uid));
 }
 
 async function reportUser(u) {
@@ -3585,6 +3593,11 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   hideTip();
   // v33: the Search button opens the AVACS "Search by" modal, not a panel.
   if (btn.dataset.view === "search") { openSearchByModal(); return; }
+  // v49: the Community button opens the current room's online users
+  // (the v48 "Who in the room" list) — the sidebar + the Community
+  // panel view are gone. 1st tap shows the name bubble (two-tap
+  // behaviour above); 2nd tap lands here.
+  if (btn.dataset.view === "community") { openCommunityUsers(); return; }
   // Guests keep the public views (community/rooms/search/leaderboard/help);
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
