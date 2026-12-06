@@ -8,7 +8,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, updateProfile, updateEmail,
+  signOut, onAuthStateChanged, updateProfile, verifyBeforeUpdateEmail,
   setPersistence, browserLocalPersistence, sendPasswordResetEmail,
   reauthenticateWithCredential, EmailAuthProvider, updatePassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -316,6 +316,16 @@ function showPanel() {
 }
 $("panelClose").addEventListener("click", hidePanel);
 
+/* v39: Escape closes the panel when no modal is open (the panel X was
+   a dead button on desktop — see styles.css). With a modal open,
+   Escape closes the top modal instead. No existing Escape handling
+   to conflict with (grep: none). */
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (modalStack.length) { closeTopModal(); return; }
+  if (!$("panel").hasAttribute("hidden-panel")) hidePanel();
+});
+
 /* ---------- Modals ---------- */
 /* v33: modals stack — the search flow opens a profile popup OVER
    the results, and field dialogs open OVER the search form, so a
@@ -565,6 +575,23 @@ async function loadProfile(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
+/* v39: an e-mail change completes only after the user clicks the
+   verification link verifyBeforeUpdateEmail sends — the Auth e-mail
+   flips at that moment, not when the link is requested. Copy the Auth
+   e-mail into the users doc here (auth-state / profile-load path, so
+   it runs on every login and page load) so the profile table, the
+   claim-lookup login and the reset link all see the new address.
+   Best-effort: a failure just retries on the next login. */
+async function syncAuthEmail(user) {
+  const authEmail = user && user.email;
+  if (!authEmail || !state.profile) return;
+  if (state.profile.email === authEmail) return;
+  try {
+    await updateDoc(doc(db, "users", user.uid), { email: authEmail });
+    mergeOwnProfile({ email: authEmail });
+  } catch (_) { /* next login retries */ }
+}
+
 function setOnline(online) {
   if (!state.user) return;
   updateDoc(doc(db, "users", state.user.uid), {
@@ -625,6 +652,7 @@ onAuthStateChanged(auth, async (user) => {
   if (state.profile.banned) {
     toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।"); await signOut(auth); return;
   }
+  await syncAuthEmail(user); // v39: apply a verified e-mail change
   await enterApp();
 });
 
@@ -2303,11 +2331,21 @@ $("countryNextBtn").addEventListener("click", () => {
 /* ---------- E-mail (AVACS) ----------
    Type an e-mail to add it, or clear the field to remove it.
    Adding one changes the Firebase Auth e-mail too (so the login
-   lookup + the reset link both reach the real inbox); clearing it
-   puts the Auth e-mail back to the hidden br_<hash>@brlive.chat.
-   updateEmail needs a recent login — if the session is stale the
-   user is asked for the CURRENT password once, then the change
-   retries. The e-mail is validated (format) before anything runs. */
+   lookup + the reset link both reach the real inbox).
+   v39: the legacy updateEmail is BLOCKED by Firebase
+   (auth/operation-not-allowed — "Please verify the new email before
+   changing email"), so the change goes through verifyBeforeUpdateEmail:
+   Firebase sends a verification link to the NEW address and the Auth
+   e-mail only flips after the user clicks it. The users doc is NOT
+   updated here — syncAuthEmail() (auth-state handler) copies the Auth
+   e-mail into the doc once the click lands. Clearing the field cannot
+   remove the e-mail: Firebase only verifies a new address, and the
+   hidden br_<hash>@brlive.chat address cannot receive mail — so the
+   old address stays and can only be replaced with another e-mail.
+   verifyBeforeUpdateEmail needs a recent login — if the session is
+   stale the user is asked for the CURRENT password once, then the
+   change retries. The e-mail is validated (format) before anything
+   runs. */
 function editEmail() {
   const me = myDoc();
   const current = isRealEmail(me.email) ? me.email : "";
@@ -2322,9 +2360,14 @@ async function saveEmail(raw) {
   const target = (raw || "").trim();
   if (target === current) { toast("ইমেইল আগের মতোই আছে।"); return; }
   if (target && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) { toast("সঠিক ইমেইল লেখো।"); return; }
-  const authEmail = target || await internalEmailFor(me.nickname);
+  if (!target) {
+    // v39: the recovery e-mail can only be replaced, never removed —
+    // see the header comment above. No Auth call is made here.
+    toast("ইমেইল মুছতে পারবে না — অন্য ইমেইল দিয়ে বদলাতে পারবে।");
+    return;
+  }
   try {
-    await updateEmailWithReauth(authEmail);
+    await updateEmailWithReauth(target);
   } catch (err) {
     if (err && err.code === "auth/email-already-in-use") {
       toast("এই ইমেইল অন্য অ্যাকাউন্টে ব্যবহার হচ্ছে।");
@@ -2333,18 +2376,20 @@ async function saveEmail(raw) {
     }
     return;
   }
-  await saveProfileField({ email: authEmail }, target ? "ইমেইল সংরক্ষণ হয়েছে।" : "ইমেইল মুছে ফেলা হয়েছে।");
+  // v39: only the verification link was sent — the Auth e-mail flips
+  // after the click, and syncAuthEmail() then copies it to the doc.
+  toast("ভেরিফিকেশন লিংক পাঠানো হয়েছে " + target + "-এ — লিংকে ক্লিক করলেই ইমেইল বদলাবে।");
 }
 async function updateEmailWithReauth(targetEmail) {
   try {
-    await updateEmail(auth.currentUser, targetEmail);
+    await verifyBeforeUpdateEmail(auth.currentUser, targetEmail);
   } catch (err) {
     if (err && err.code === "auth/requires-recent-login") {
       const pw = await askCurrentPassword();
       if (pw == null) throw { code: "auth/requires-recent-login" };
       const cred = EmailAuthProvider.credential(myDoc().email, pw);
       await reauthenticateWithCredential(auth.currentUser, cred);
-      await updateEmail(auth.currentUser, targetEmail);
+      await verifyBeforeUpdateEmail(auth.currentUser, targetEmail);
     } else throw err;
   }
 }
