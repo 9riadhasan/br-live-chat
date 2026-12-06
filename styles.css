@@ -399,37 +399,22 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    #authView is a fixed overlay and needs no height at all.) */
 #appView { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #appView .layout {
-  display: grid; grid-template-columns: 258px minmax(0, 1fr) 302px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 302px;
   flex: 1; min-height: 0;
 }
-.sidebar {
-  background: var(--grey-panel); border-right: 1px solid var(--border);
-  overflow-y: auto; padding: 12px 10px; min-height: 0;
-}
-.side-block { margin-bottom: 20px; }
-.side-block h2 {
-  font-size: 14px; margin-bottom: 8px; display: flex; align-items: center; gap: 7px;
-  padding: 6px 8px; background: linear-gradient(#fdfdfd, #e9e9e9);
-  border: 1px solid #ddd; border-radius: 7px; color: #333;
-}
-.side-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 8px; }
-.side-head h2 { flex: 1; margin-bottom: 0; }
-.sub-head { font-size: 13px; color: var(--muted); margin: 12px 2px 4px; font-weight: 700; }
-#roomSearch { margin-bottom: 8px; }
-
-.room-list, .user-list { list-style: none; }
-.room-list li, .user-list li {
+/* v49: the left sidebar is gone (Riad 2026-12-06 ~22:57 — "remove this
+   completely"). The layout is now chat + right panel only; when the
+   panel is hidden the chat takes the full width (see the :has rule
+   below). The old .sidebar / .side-block / .side-head / #roomSearch
+   rules are deleted with it. */
+.user-list { list-style: none; }
+.user-list li {
   padding: 7px 9px; border-radius: 7px; cursor: pointer;
   display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 1.35;
   border: 1px solid transparent;
 }
-.room-list li:hover, .user-list li:hover { background: #e6e6e6; border-color: #d5d5d5; }
-.room-list li.active {
-  background: var(--pink-soft); font-weight: 700; border-color: #f3b8cd; color: var(--pink-dark);
-}
-.room-list .lock { margin-left: auto; font-size: 12px; color: var(--muted); }
-.room-list .count { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 600; }
-.user-list img, .room-list img {
+.user-list li:hover { background: #e6e6e6; border-color: #d5d5d5; }
+.user-list img {
   width: 32px; height: 32px; border-radius: 50%; object-fit: cover;
   background: #fff; border: 1px solid var(--border); flex: none;
 }
@@ -765,7 +750,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
   :root { --toolbar-h: 64px; }
-  #appView .layout { grid-template-columns: 210px minmax(0, 1fr); }
+  #appView .layout { grid-template-columns: minmax(0, 1fr); } /* v49: no sidebar column */
   .panel {
     position: fixed; right: 0; top: calc(var(--toolbar-h) + var(--strip-h)); bottom: 0; width: min(330px, 92vw);
     z-index: 60; box-shadow: var(--shadow-lg);
@@ -793,11 +778,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 @media (max-width: 620px) {
   #appView .layout { grid-template-columns: 1fr; }
-  .sidebar { display: none; }
-  .sidebar.open {
-    display: block; position: fixed; left: 0; top: calc(var(--toolbar-h) + var(--strip-h)); bottom: 0;
-    width: min(280px, 85vw); z-index: 60; box-shadow: var(--shadow-lg);
-  }
   #authView { padding: 16px 12px; }
   .auth-card { width: min(360px, 92vw); }
   .auth-card { padding: 0 14px 14px; }
@@ -805,8 +785,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
      Android Chrome's 100vh includes the URL-bar area, so the absolute
      FAB (anchored to the bottom of the 100vh-tall chat area) slid
      below the fold whenever the URL bar showed. Fixed keeps it at the
-     bottom-right of the screen while scrolling, like AVACS. The
-     sidebar is hidden ≤620px, so viewport-right == chat-right here.
+     bottom-right of the screen while scrolling, like AVACS. (v49: the
+     sidebar is gone, so viewport-right == chat-right here.
      (v47: the actual `position: fixed` rule moved to just after the
      base .compose-fab rule below — it used to live HERE, above the
      base rule, so the base `position: absolute` (later in the file,
@@ -1353,16 +1333,29 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    would kill the mobile slide-out transition.) */
 @media (min-width: 901px) {
   #panel[hidden-panel] { display: none; }
-  #appView .layout:has(#panel[hidden-panel]) { grid-template-columns: 258px minmax(0, 1fr); }
+  #appView .layout:has(#panel[hidden-panel]) { grid-template-columns: minmax(0, 1fr); } /* v49: no sidebar column */
 }
 
 /* ============================================================
    v48 — AVACS Chat rooms panel (video 9): light rounded panel,
    lavender header, room rows (name left, pale-yellow M/F count
-   right, selected row blue), grey section headers. Reuses the
+   right), grey section headers. Reuses the
    Profile table header + the search list/option styles.
+   v49 TEXT DESIGN (Riad 2026-12-06 ~23:03, "লেখার ডিজাইন বলছি" —
+   measured from his AVACS screenshot 1000063398): room rows are
+   BOLD BLACK text on white (the blue selected row is GONE — AVACS
+   shows no blue selection); "Favourites rooms" is WHITE BOLD text
+   on a BLUE/PURPLE GRADIENT bar (not dark on grey); Public/Private
+   are plain bold-black rows; body #dfdfdf, count column #ffffdd,
+   tan #b89a72 dividers between sections; names 18px, header 20px.
    ============================================================ */
-.rooms-body { display: flex; flex-direction: column; padding: 10px 12px 12px; }
+#panel-rooms { font-family: "Roboto", "Segoe UI", Arial, "Hind Siliguri", "Noto Sans Bengali", sans-serif; }
+#panel-rooms .profile-table-wrap { background: #dfdfdf; } /* AVACS panel body (measured #dfdfdf) */
+#panel-rooms .profile-table-head {
+  background: linear-gradient(#c5c4fe 0%, #aaaafb 55%, #9192d3 100%); /* AVACS header, measured */
+  font-size: 20px;
+}
+.rooms-body { display: flex; flex-direction: column; padding: 10px 6px 12px; } /* v49: slim side padding so the longest labels (e.g. "Where I am moderator" at 18px) fit on one line like AVACS */
 .rooms-row {
   display: grid; grid-template-columns: minmax(0, 1fr) 64px;
   width: 100%; padding: 0; margin-bottom: 4px;
@@ -1370,28 +1363,36 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   overflow: hidden; cursor: pointer; text-align: left; font: inherit;
 }
 .rooms-row .rooms-name {
-  padding: 10px 12px; font-weight: 700; font-size: 15px; color: #222;
+  padding: 5px 8px; font-weight: 700; font-size: 18px; color: #000; /* AVACS: bold black, ~18px at 390px */
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
 }
 .rooms-row .rooms-name svg { vertical-align: -2px; margin-right: 5px; color: #666; }
 .rooms-row .rooms-count {
-  background: #fffde7; padding: 10px 4px; font-weight: 800; font-size: 15px;
-  color: #222; text-align: center; border-left: 1px solid #e3e3e3;
+  background: #ffffdd; padding: 5px 4px; font-weight: 800; font-size: 18px; /* AVACS count column, measured #ffffdd */
+  color: #000; text-align: center; border-left: 1px solid #e3e3e3;
 }
 .rooms-row:hover { background: #f0f0f0; }
-.rooms-row.selected { background: linear-gradient(#5b8def, #2b5fc7); border-color: #1e4fa8; }
-.rooms-row.selected .rooms-name, .rooms-row.selected .rooms-count { color: #fff; background: transparent; border-color: transparent; }
-.rooms-row.selected .rooms-name svg { color: #fff; }
+/* v49: NO selected-row style — AVACS shows no blue selection (the
+   v48 blue gradient + white text is gone). The selected room is
+   tracked in state.roomsSelectedId for Enter; tapping a row opens
+   its About popup, which is the selection feedback. */
+/* "Favourites rooms" bar (AVACS, measured): WHITE BOLD text on a
+   blue/purple gradient bar; the count side is a lighter lavender
+   gradient pill. Public/Private are NOT bars — they are plain
+   bold-black .rooms-row buttons (see roomsRowHead in app.js). */
 .rooms-sec-head {
   display: grid; grid-template-columns: minmax(0, 1fr) 64px;
-  font-weight: 800; font-size: 15px; color: #222;
-  border: 1px solid #d5d5d5; border-radius: 8px; overflow: hidden;
+  font-weight: 800; font-size: 18px; color: #fff;
+  border: 1px solid #5a5cc0; border-radius: 8px; overflow: hidden;
   margin: 8px 0 4px;
 }
-.rooms-sec-head > span:first-child { background: #e9e9e9; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rooms-sec-head > span:last-child { background: #fffde7; }
-.rooms-sec-head.tappable { cursor: pointer; }
-.rooms-sec-head.tappable:hover > span:first-child { background: #dedede; }
+.rooms-sec-head > span:first-child {
+  background: linear-gradient(#e8e9ff 0%, #999bff 18%, #8484fa 55%, #6568cf 100%);
+  padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rooms-sec-head > span:last-child { background: linear-gradient(#d1d2fe 0%, #adadf6 55%, #918fc5 100%); }
+/* Tan divider between panel sections (AVACS, measured #b89a72). */
+.rooms-divider { height: 1px; background: #b89a72; border: 0; margin: 6px 0; }
 .rooms-create-btn { display: block; margin: 4px auto 0; }
 /* Empty state when no rooms exist at all (v48: never auto-creates). */
 .empty-room { text-align: center; color: var(--muted); padding: 48px 20px; font-size: 15px; line-height: 1.5; }
