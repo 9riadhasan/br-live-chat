@@ -1060,11 +1060,16 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   cursor: pointer; background: #fff;
 }
 .search-results-list li:hover { background: #f0f0f0; }
+/* v50: NO blue selected row — matches the main rooms panel (v49):
+   the selected row looks like every other row (bold black text on
+   white). Selection itself still works (Enter enters the selected
+   room); tapping a row opens its About popup, which is the
+   selection feedback. */
 .search-results-list li.selected {
-  background: linear-gradient(#5b8def, #2b5fc7); border-color: #1e4fa8;
+  background: #fff; border-color: #e3e3e3;
 }
 .search-results-list li.selected .sr-nick, .search-results-list li.selected .sr-age,
-.search-results-list li.selected .sr-city { color: #fff; }
+.search-results-list li.selected .sr-city { color: #000; }
 .search-results-list .sr-nick {
   font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
@@ -1350,20 +1355,20 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    tan #b89a72 dividers between sections; names 18px, header 20px.
    ============================================================ */
 #panel-rooms { font-family: "Roboto", "Segoe UI", Arial, "Hind Siliguri", "Noto Sans Bengali", sans-serif; }
-#panel-rooms .profile-table-wrap { background: #dfdfdf; } /* AVACS panel body (measured #dfdfdf) */
+#panel-rooms .profile-table-wrap { background: #dfdfdf; margin: 14px -6px 6px; } /* AVACS panel body (measured #dfdfdf). v50: widen the wrap 6px each side inside the panel padding so the longest label ("Where I am moderator", 190px in the widest fallback font) fits on one line at BOTH panel widths — phone 330px AND desktop 302px, where it truncated by 1px even after the v50 padding/count fixes. (The -6px lives on the WRAP, not #panel-rooms: the Enter pill's .hang-actions already has -4px margins, and widening the whole view overflowed the panel by 4px.) */
 #panel-rooms .profile-table-head {
   background: linear-gradient(#c5c4fe 0%, #aaaafb 55%, #9192d3 100%); /* AVACS header, measured */
   font-size: 20px;
 }
-.rooms-body { display: flex; flex-direction: column; padding: 10px 6px 12px; } /* v49: slim side padding so the longest labels (e.g. "Where I am moderator" at 18px) fit on one line like AVACS */
+.rooms-body { display: flex; flex-direction: column; padding: 10px 4px 12px; } /* v50: slim side padding (was 6px) so the longest labels (e.g. "Where I am moderator" at 18px) fit on one line like AVACS — the v49 live test saw it truncate at desktop panel width (302px) even though it fit at phone width (330px) */
 .rooms-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) 64px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 60px; /* v50: count column 64px -> 60px (counts like "37/23" are ~45px at 18px/800, so 52px of text room is plenty) */
   width: 100%; padding: 0; margin-bottom: 4px;
   background: #fff; border: 1px solid #e3e3e3; border-radius: 8px;
   overflow: hidden; cursor: pointer; text-align: left; font: inherit;
 }
 .rooms-row .rooms-name {
-  padding: 5px 8px; font-weight: 700; font-size: 18px; color: #000; /* AVACS: bold black, ~18px at 390px */
+  padding: 5px 6px; font-weight: 700; font-size: 18px; color: #000; /* AVACS: bold black, ~18px at 390px */
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
 }
 .rooms-row .rooms-name svg { vertical-align: -2px; margin-right: 5px; color: #666; }
@@ -1381,7 +1386,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    gradient pill. Public/Private are NOT bars — they are plain
    bold-black .rooms-row buttons (see roomsRowHead in app.js). */
 .rooms-sec-head {
-  display: grid; grid-template-columns: minmax(0, 1fr) 64px;
+  display: grid; grid-template-columns: minmax(0, 1fr) 60px; /* v50: matches the rooms-row count column */
   font-weight: 800; font-size: 18px; color: #fff;
   border: 1px solid #5a5cc0; border-radius: 8px; overflow: hidden;
   margin: 8px 0 4px;
@@ -1399,4 +1404,4 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Lock icon inside the room list popup rows (reuses the search
    results grid: name | M/F | language). */
 .search-results-list .sr-nick svg { vertical-align: -2px; margin-right: 5px; color: #666; }
-.search-results-list li.selected .sr-nick svg { color: #fff; }
+.search-results-list li.selected .sr-nick svg { color: #666; }
