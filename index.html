@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=38">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -195,6 +195,21 @@
         </div>
         <div class="modal-actions">
           <button id="editProfileBtn" class="pill-btn">প্রোফাইল এডিট করো</button>
+        </div>
+        <!-- v38: AVACS own-profile table — lavender "Profile" header
+             (pencil SVG + X), two-column rows (grey label / pale-yellow
+             value). Each row opens its editor; no bottom "Change" pill
+             (each editor saves on Apply). NO Photo row (no upload —
+             the Avatar picker replaces it), NO Photoalbums / Record
+             type / Friends count / Family status / Brothers-Sisters
+             (Riad: skip). Values are rendered by renderProfileTable. -->
+        <div class="profile-table-wrap">
+          <div class="profile-table-head">
+            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#fff"/><path d="M14.5 6.5l3 3" stroke="#8f89c5" stroke-width="1.4" stroke-linecap="round"/></svg>
+            <span>Profile</span>
+            <button id="profileTableClose" class="profile-table-close" aria-label="বন্ধ করো">✕</button>
+          </div>
+          <div class="profile-table" id="profileTable"></div>
         </div>
         <h3 class="sub-head">প্রাইভেট চ্যাট</h3>
         <button id="inboxBtn" class="inbox-btn">💬 ইনবক্স <i class="badge" id="inboxBadge" hidden>0</i></button>
@@ -401,6 +416,114 @@
     </div>
   </div>
 
+  <!-- v38: generic info popup (AVACS "ℹ️ ..." style) — one modal for
+       the password-changed confirmation, the User ID info, the
+       "Apply new nick color" step and the "Nick already exists"
+       popup. Title / text / primary button are set by JS. -->
+  <div id="infoModal" class="modal center" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="infoModalTitle">ℹ️ Information</h3>
+    <p id="infoModalText"></p>
+    <div class="modal-actions">
+      <button id="infoModalPrimary" class="pill-btn" hidden>Apply</button>
+      <button id="infoModalClose" class="pill-btn">Close</button>
+    </div>
+  </div>
+
+  <!-- v38: "Choose avatar" picker (AVACS, video 6 frame-by-frame) —
+       a vertical LIST, one avatar per row (icon + name), "Remove
+       avatar" as the first row, OK / Next pills below; 10 avatars
+       per page. NOT a grid — AVACS shows a list. -->
+  <div id="avatarModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose avatar</h3>
+    <div id="avatarList" class="avatar-list"></div>
+    <div class="modal-actions hang-actions">
+      <button id="avatarOkBtn" class="pill-btn">OK</button>
+      <button id="avatarNextBtn" class="pill-btn">Next</button>
+    </div>
+  </div>
+
+  <!-- v38: "Your gender" picker (AVACS) — "I am male" / "I am
+       female" rows, Apply saves. The row in the profile table shows
+       Male / Female (or "যোগ করো" until set). -->
+  <div id="genderModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Your gender</h3>
+    <div id="genderOptions" class="gender-options"></div>
+    <div class="modal-actions hang-actions">
+      <button id="genderApplyBtn" class="pill-btn">Apply</button>
+    </div>
+  </div>
+
+  <!-- v38: "Choose color" picker (AVACS, video 6 frame-by-frame) —
+       THREE VERTICAL sliders (R / G / B, gradient bars) + a tall
+       rounded preview column on the right, Apply / by RGB below.
+       Free in our app — AVACS charges $2.00; we have no payment
+       system. -->
+  <div id="colorModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose color</h3>
+    <div class="color-body">
+      <div class="color-sliders-v">
+        <label class="color-slider-col"><input type="range" id="colorR" min="0" max="255" value="0" orient="vertical"><span class="color-slider-letter">R</span><output id="colorRVal">0</output></label>
+        <label class="color-slider-col"><input type="range" id="colorG" min="0" max="255" value="0" orient="vertical"><span class="color-slider-letter">G</span><output id="colorGVal">0</output></label>
+        <label class="color-slider-col"><input type="range" id="colorB" min="0" max="255" value="0" orient="vertical"><span class="color-slider-letter">B</span><output id="colorBVal">0</output></label>
+      </div>
+      <div class="color-preview-v">
+        <span id="colorPreviewSwatch" class="color-swatch-v"></span>
+        <span id="colorPreviewHex" class="color-preview-hex">#000000</span>
+      </div>
+    </div>
+    <div class="color-hex-row">
+      <label>RGB <input id="colorHexInput" type="text" maxlength="7" placeholder="00FFCC" autocomplete="off"></label>
+      <button id="colorByRgbBtn" class="mini-btn" type="button">by RGB</button>
+    </div>
+    <div class="modal-actions hang-actions">
+      <button id="colorApplyBtn" class="pill-btn">Apply</button>
+      <button id="colorDefaultBtn" class="pill-btn">ডিফল্ট রং</button>
+      <button id="colorCancelBtn" class="pill-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- v38: "Personal data" sub-table (AVACS) — First name, Last name,
+       Birthday, Zodiac sign + Chinese sign (derived from the
+       birthday, not editable), About myself. Rows are rendered by JS
+       from the profile; tappable rows open their editor dialogs. -->
+  <div id="personalModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Personal data</h3>
+    <div class="search-form" id="personalRows"></div>
+  </div>
+
+  <!-- v38: birthday picker — native date input in the black AVACS
+       dialog style (the field dialog is text-only). -->
+  <div id="birthdayModal" class="modal avacs-dialog" hidden>
+    <h3>Birthday</h3>
+    <input id="birthdayInput" type="date">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="birthdayApplyBtn" class="avacs-dialog-btn">Apply</button>
+      <button id="birthdayCancelBtn" class="avacs-dialog-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- v38: country/region picker (AVACS, video 6 frame-by-frame) —
+       TWO steps in one modal: (1) a narrow "Choose first letter"
+       list of letter groups (A, B, C, D, E, ...) with Next, then
+       (2) "Choose country/region" — a scrollable list of that
+       group's countries (uppercase, like AVACS), tap to select,
+       "Choose" to confirm, "Next" for the next page. -->
+  <div id="countryModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="countryModalTitle">Choose first letter</h3>
+    <div id="countryGroups" class="country-groups"></div>
+    <ul id="countryList" class="country-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="countryChooseBtn" class="pill-btn">Choose</button>
+      <button id="countryNextBtn" class="pill-btn">Next</button>
+    </div>
+  </div>
+
   <!-- Not-registered confirm (classic AVACS style) -->
   <div id="confirmModal" class="modal center" hidden>
     <h3>New user?</h3>
@@ -487,6 +610,8 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="smileys.js?v=33"></script>
-<script type="module" src="app.js?v=37"></script>
+<script src="avatars.js?v=38"></script>
+<script src="countries.js?v=38"></script>
+<script type="module" src="app.js?v=38"></script>
 </body>
 </html>
