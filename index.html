@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=47">
+<link rel="stylesheet" href="styles.css?v=48">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -170,8 +170,22 @@
         <ul id="allUsersList" class="user-list"></ul>
       </div>
       <div id="panel-rooms" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> All rooms</h2>
-        <ul id="allRoomsList" class="room-list"></ul>
+        <!-- v48: AVACS Chat rooms panel (video 9) — lavender "Chat rooms"
+             header + X, top rooms, Favourites, Public, Private, Find by
+             Room ID, Enter in room / Menu pills. Body rendered by
+             renderRoomsPanel(). The old plain "All rooms" list is gone. -->
+        <div class="profile-table-wrap">
+          <div class="profile-table-head">
+            <span>Chat rooms</span>
+            <button id="roomsPanelClose" class="profile-table-close" aria-label="Close">✕</button>
+          </div>
+          <div id="roomsPanelBody" class="rooms-body"></div>
+        </div>
+        <button id="roomsCreateBtn" class="mini-btn rooms-create-btn">+ New room</button>
+        <div class="modal-actions hang-actions">
+          <button id="roomsEnterBtn" class="pill-btn">Enter in room</button>
+          <button id="roomsMenuBtn" class="pill-btn">Menu</button>
+        </div>
       </div>
       <div id="panel-messages" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span> Private chat<button id="messagesClose" class="profile-table-close" aria-label="Close">✕</button></h2>
@@ -654,6 +668,67 @@
     <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Room members</h3>
     <ul id="membersList" class="user-list"></ul>
   </div>
+
+  <!-- v48: AVACS Chat rooms — room list popup (Favourites / Public /
+       Private). Lavender header ("... rooms, page N"), room rows
+       (name | M/F | language), Enter in room / Menu / Next pills.
+       Same 20/page pattern as the search results. -->
+  <div id="roomListModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="roomListTitle">Rooms</h3>
+    <ul id="roomListRows" class="search-results-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="roomListEnterBtn" class="pill-btn">Enter in room</button>
+      <button id="roomListMenuBtn" class="pill-btn">Menu</button>
+      <button id="roomListPrevBtn" class="pill-btn" disabled>Prev</button>
+      <button id="roomListNextBtn" class="pill-btn">Next</button>
+    </div>
+  </div>
+
+  <!-- v48: "About room" (video 9) — lavender header, two-column table
+       (grey label / pale-yellow value, like the Profile table), "More"
+       pill. NO "Vote!" — it comes with the Rating system. -->
+  <div id="roomAboutModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1e40af"/><rect x="11" y="10" width="2" height="8" fill="#fff"/><circle cx="12" cy="7" r="1.4" fill="#fff"/></svg></span> About room</h3>
+    <div class="profile-table" id="roomAboutTable"></div>
+    <div class="modal-actions hang-actions">
+      <button id="roomAboutMoreBtn" class="pill-btn">More</button>
+    </div>
+  </div>
+
+  <!-- v48: "More actions" (video 9) — option rows (selected = blue),
+       "Show" runs the selected action. Only the four actions our app
+       has: Move to this room / favourites / About-Contact owner /
+       Who in the room. Votes statistics, List of moderators, Read only
+       mode and Room bot need the Rating/moderator systems — not built. -->
+  <div id="roomMoreModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>More actions</h3>
+    <div id="roomMoreOptions" class="search-opt-list"></div>
+    <div class="modal-actions hang-actions">
+      <button id="roomMoreShowBtn" class="pill-btn">Show</button>
+    </div>
+  </div>
+
+  <!-- v48: "Enter Room ID" (video 9) — black dialog, white input with
+       orange border, Find / Cancel. -->
+  <div id="roomIdModal" class="modal avacs-dialog" hidden>
+    <h3>Enter Room ID</h3>
+    <input id="roomIdInput" type="text" inputmode="numeric" autocomplete="off" aria-label="Room ID">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="roomIdFindBtn" class="avacs-dialog-btn">Find</button>
+      <button id="roomIdCancelBtn" class="avacs-dialog-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- v48: "Who in the room" — online users currently in the room
+       (avatar + name + online dot, like the Community list). -->
+  <div id="roomWhoModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Who in the room</h3>
+    <ul id="roomWhoList" class="user-list"></ul>
+  </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
@@ -661,6 +736,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=47"></script>
+<script type="module" src="app.js?v=48"></script>
 </body>
 </html>
