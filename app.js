@@ -41,12 +41,12 @@ const storage = getStorage(app);
 
 /* ---------- Built-in public rooms (seeded once, in Firestore) ---------- */
 const BUILTIN_ROOMS = [
-  { id: "lobby",       name: "Lobby",       nameBn: "লবি",          category: "আড্ডা",       desc: "সবাই এখানে জমায়েত হয়", locked: false, builtin: true },
-  { id: "adda",        name: "আড্ডা",       nameBn: "আড্ডা",        category: "আড্ডা",       desc: "বন্ধুদের আড্ডা",        locked: false, builtin: true },
-  { id: "bangladesh",  name: "Bangladesh",  nameBn: "বাংলাদেশ",     category: "বাংলাদেশ",    desc: "বাংলাদেশের চ্যাট",      locked: false, builtin: true },
-  { id: "find-friends",name: "Find Friends",nameBn: "বন্ধু খোঁজা",  category: "বন্ধু খোঁজা", desc: "নতুন বন্ধু খুঁজে নাও",  locked: false, builtin: true },
-  { id: "music",       name: "Music",      nameBn: "গান",          category: "গান",         desc: "গান আর সুরের আড্ডা",   locked: false, builtin: true },
-  { id: "sports",      name: "Sports",     nameBn: "খেলা",         category: "খেলা",        desc: "খেলাধুলার আলোচনা",     locked: false, builtin: true }
+  { id: "lobby",       name: "Lobby",       nameBn: "Lobby",        category: "Adda",       desc: "Everyone gathers here", locked: false, builtin: true },
+  { id: "adda",        name: "Adda",        nameBn: "Adda",         category: "Adda",       desc: "Hang out with friends", locked: false, builtin: true },
+  { id: "bangladesh",  name: "Bangladesh",  nameBn: "Bangladesh",   category: "Bangladesh", desc: "Chat of Bangladesh",    locked: false, builtin: true },
+  { id: "find-friends",name: "Find Friends",nameBn: "Find Friends", category: "Find Friends", desc: "Find new friends",    locked: false, builtin: true },
+  { id: "music",       name: "Music",      nameBn: "Music",        category: "Music",      desc: "Music and melody hangout", locked: false, builtin: true },
+  { id: "sports",      name: "Sports",     nameBn: "Sports",       category: "Sports",     desc: "Talk about sports",     locked: false, builtin: true }
 ];
 /* ---------- AVACS smileys (v25) ----------
    SMILEYS comes from smileys.js (classic script loaded before this
@@ -93,7 +93,7 @@ const state = {
   latestAnnouncement: "", // v30: latest announcement text (feeds the green top strip)
   tipView: null,        // toolbar button whose name bubble is shown (two-tap)
   currentView: null,    // panel view currently open (v23: .live falls back to this button)
-  renderedMsgIds: new Set() // message ids already rendered (v21: new-row animation)
+  renderedMsgIds: new Set(), // message ids already rendered (v21: new-row animation)
 };
 
 /* ---------- Small helpers ---------- */
@@ -132,10 +132,10 @@ function tsToDate(ts) {
 /* "ছেলে • Bangladesh • যোগ দিয়েছে ৪ ডিসেম্বর, ২০২৬ • মেসেজ: 3".
    Parts with no value are left out, so a pending join date never
    shows as "Invalid Date". */
-function profileMetaLine(p, unknownGender = "লিঙ্গ দেওয়া হয়নি") {
-  const gender = p.gender === "female" ? "মেয়ে" : p.gender === "male" ? "ছেলে" : unknownGender;
+function profileMetaLine(p, unknownGender = "Gender not set") {
+  const gender = p.gender === "female" ? "Female" : p.gender === "male" ? "Male" : unknownGender;
   const joined = fmtDate(p.createdAt);
-  return [gender, p.country || "", joined ? `যোগ দিয়েছে ${joined}` : "", `মেসেজ: ${p.messageCount || 0}`]
+  return [gender, p.country || "", joined ? `Joined ${joined}` : "", `Messages: ${p.messageCount || 0}`]
     .filter(Boolean).join(" • ");
 }
 function avatarOf(p) { return (p && p.avatarUrl) || DEFAULT_AVATAR; }
@@ -180,17 +180,17 @@ const CROWN_SVG = `<svg class="role-crown" viewBox="0 0 40 36" aria-hidden="true
 function hasCrown(p) { return !!p && CROWN_ROLES.includes(p.role); }
 function crownSvg(p) { return hasCrown(p) ? CROWN_SVG : ""; }
 function roleLabel(role) {
-  return role === "admin" ? "অ্যাডমিন"
-    : role === "super_moderator" ? "সুপার মডারেটর"
-    : role === "merchant" ? "মার্চেন্ট" : "ইউজার";
+  return role === "admin" ? "Admin"
+    : role === "super_moderator" ? "Super Moderator"
+    : role === "merchant" ? "Merchant" : "User";
 }
 /* Role suffix after the ID in profile cards — only crowned roles
    get a label (regular users show nothing, as before). */
 function roleSuffix(p) {
   const r = p && p.role;
-  return r === "admin" ? " • অ্যাডমিন"
-    : r === "super_moderator" ? " • সুপার মডারেটর"
-    : r === "merchant" ? " • মার্চেন্ট" : "";
+  return r === "admin" ? " • Admin"
+    : r === "super_moderator" ? " • Super Moderator"
+    : r === "merchant" ? " • Merchant" : "";
 }
 /* ============================================================
    v38 — AVACS own-profile: avatars, zodiac, login-email lookup.
@@ -311,6 +311,7 @@ function showView(name) {
   if (name === "leaderboard") renderLeaderboard();
   if (name === "messages") renderDmList();
   if (name === "profile") renderProfilePanel();
+  if (name === "settings") renderSettingsTable(); // v45: the Settings table re-renders its live values on open
 }
 
 /* On phones the right panel is a drawer over the chat. It has no
@@ -418,7 +419,7 @@ function closeAuthOverlay() {
 function requireLogin() {
   if (state.user && !state.guest) return false;
   openAuthOverlay();
-  toast("লগইন করে মেসেজ পাঠাও।");
+  toast("Log in to send messages.");
   return true;
 }
 
@@ -489,7 +490,7 @@ function validNickname(nickname) {
 // Attach the failing step to a permission error so the next failure says WHERE it stopped.
 function tagStep(err, step) {
   if (err && (err.code === "permission-denied" || /permission/i.test(err.message || ""))) {
-    err.message = (err.message || "Missing or insufficient permissions") + " [ধাপ: " + step + "]";
+    err.message = (err.message || "Missing or insufficient permissions") + " [Step: " + step + "]";
   }
   return err;
 }
@@ -498,12 +499,12 @@ async function register(nickname, password) {
   if (!validNickname(nickname)) throw { code: "bad-name" };
   if (!password || password.length < 6) throw { code: "auth/weak-password" };
   const key = nickname.toLowerCase();
-  let step = "নাম যাচাই";
+  let step = "Name check";
   // 1. Name must be free (public claim doc — readable before sign-in).
   const claimSnap = await getDoc(doc(db, "usernames", key)).catch(e => { throw tagStep(e, step); });
   if (claimSnap.exists()) throw { code: "name-taken" };
   // 2. Create the Firebase Auth user with the hidden internal email.
-  step = "অ্যাকাউন্ট তৈরি";
+  step = "Account creation";
   const email = await internalEmailFor(nickname);
   const cred = await createUserWithEmailAndPassword(auth, email, password).catch(e => { throw tagStep(e, step); });
   const uid = cred.user.uid;
@@ -514,10 +515,10 @@ async function register(nickname, password) {
   try {
     // 3. A legacy profile with this nickname (from the old email system)
     //    also blocks the name — now that we are signed in we can check.
-    step = "পুরনো নাম যাচাই";
+    step = "Old name check";
     const legacy = await getDocs(query(collection(db, "users"), where("nickname", "==", nickname), limit(1)));
     if (!legacy.empty) throw { code: "name-taken" };
-    step = "আইডি বরাদ্দ";
+    step = "ID assignment";
     const { userId, brId } = await assignBrId();
     const profile = {
       uid, userId, brId, nickname, email,
@@ -531,15 +532,15 @@ async function register(nickname, password) {
       messageCount: 0, weekCount: 0, monthCount: 0,
       createdAt: serverTimestamp()
     };
-    step = "প্রোফাইল তৈরি";
+    step = "Profile creation";
     await setDoc(doc(db, "users", uid), profile);
     // 4. Claim the name (rules reject the write if the name was just taken).
-    step = "নাম দখল";
+    step = "Name claim";
     await setDoc(doc(db, "usernames", key), { uid, nickname, username: key, email, createdAt: serverTimestamp() });
-    step = "প্রোফাইল নাম";
+    step = "Profile name";
     await updateProfile(cred.user, { displayName: nickname });
     // 5. First ever account becomes admin (one-time claim in meta/adminClaim).
-    step = "অ্যাডমিন দাবি";
+    step = "Admin claim";
     if (await claimAdminIfFirst(uid)) profile.role = "admin"; // show admin tools at once, no reload
     return profile;
   } catch (err) {
@@ -681,14 +682,14 @@ onAuthStateChanged(auth, async (user) => {
   // fires — so a missing profile here is EXPECTED, not an error.
   // Never sign out while setup runs, or register() loses its session
   // and every Firestore write is refused (permission-denied).
-  if (state.deferEnterApp) { fillProfileForm(); return; }
+  if (state.deferEnterApp) return; // the profile-setup screen runs first; enterApp follows after register() finishes
   state.profile = await loadProfile(user.uid);
   if (!state.profile) { // auth exists but no profile doc (shouldn't happen)
-    $("authError").textContent = "প্রোফাইল পাওয়া যায়নি। আবার রেজিস্টার করো।";
+    $("authError").textContent = "Profile not found. Please register again.";
     $("authError").hidden = false; await signOut(auth); return;
   }
   if (state.profile.banned) {
-    toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।"); await signOut(auth); return;
+    toast("This account has been banned."); await signOut(auth); return;
   }
   await syncAuthEmail(user); // v39: apply a verified e-mail change
   await enterApp();
@@ -718,10 +719,10 @@ async function enterApp() {
   $("meBrId").textContent = state.profile.brId;
   $("adminToolBtn").hidden = state.profile.role !== "admin";
   $("announceBtn").hidden = state.profile.role !== "admin";
+  $("purseAdminSection").hidden = state.profile.role !== "admin"; // v45: admin access lives in Purse
   $("msgInput").readOnly = false;
   $("msgInput").placeholder = "";
   setOnline(true);
-  fillProfileForm();
   await seedBuiltinRooms();
   subscribeLive();
   subscribeDmBadge(); // re-attached on every login + badge computed at once
@@ -751,7 +752,8 @@ async function enterGuestMode() {
   state.guest = true; state.user = null; state.profile = null;
   $("appView").hidden = false; $("meBox").hidden = true;
   $("adminToolBtn").hidden = true; $("announceBtn").hidden = true;
-  $("friendList").innerHTML = "<li>লগইন করে বন্ধু দেখো।</li>";
+  $("purseAdminSection").hidden = true; // v45: no admin access for guests
+  $("friendList").innerHTML = "<li>Log in to see friends.</li>";
   $("friendReqList").innerHTML = "";
   $("msgInput").readOnly = true;
   $("msgInput").placeholder = "";
@@ -800,7 +802,7 @@ $("connectForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const nickname = $("connectNickname").value.trim();
   const password = $("connectPassword").value;
-  hideAuthMsg(); setAuthLoading("কানেক্ট হচ্ছে...");
+  hideAuthMsg(); setAuthLoading("Connecting...");
   try {
     if (!validNickname(nickname)) throw { code: "bad-name" };
     if (!password) throw { code: "auth/weak-password" };
@@ -850,7 +852,7 @@ $("connectForm").addEventListener("submit", async (e) => {
       openModal("invalidPwModal");
       return;
     }
-    showAuthError("লগইন হয়নি: " + friendlyAuthError(err));
+    showAuthError("Login failed: " + friendlyAuthError(err));
   }
 });
 // v37: YES on "New user?" creates the account DIRECTLY with the
@@ -861,7 +863,7 @@ $("connectForm").addEventListener("submit", async (e) => {
 $("confirmYes").addEventListener("click", async () => {
   closeModals();
   const { nickname, password } = state.pendingConnect || {};
-  hideAuthMsg(); setAuthLoading("অ্যাকাউন্ট তৈরি হচ্ছে...");
+  hideAuthMsg(); setAuthLoading("Creating account...");
   try {
     if (!nickname || !password) throw { code: "bad-name" };
     await setPersistence(auth, browserLocalPersistence);
@@ -870,12 +872,12 @@ $("confirmYes").addEventListener("click", async () => {
     state.profile = profile;
     setAuthLoading(null);
     showProfileSetup();
-    toast("স্বাগতম! তোমার অ্যাকাউন্ট তৈরি হয়েছে।");
+    toast("Welcome! Your account has been created.");
   } catch (err) {
     state.deferEnterApp = false;
     setAuthLoading(null);
     showAuthForm("connectForm");
-    showAuthError("অ্যাকাউন্ট খোলা যায়নি: " + friendlyAuthError(err));
+    showAuthError("Could not create account: " + friendlyAuthError(err));
   }
 });
 $("confirmNo").addEventListener("click", () => { closeModals(); showAuthForm("connectForm"); });
@@ -953,13 +955,13 @@ $("profileSetupForm").addEventListener("submit", async (e) => {
     status: $("setupStatus").value, bio: $("setupBio").value.trim()
   };
   const file = $("setupAvatarFile").files[0];
-  setAuthLoading("প্রোফাইল সংরক্ষণ হচ্ছে...");
+  setAuthLoading("Saving profile...");
   try {
     if (file) {
       try {
         const snap = await uploadBytes(ref(storage, `avatars/${state.user.uid}/${Date.now()}_${file.name}`), file);
         updates.avatarUrl = await getDownloadURL(snap.ref);
-      } catch (_) { toast("ছবি আপলোড হয়নি — Storage চালু হলে কাজ করবে। অ্যাভাটার ব্যবহার করা হয়েছে।"); }
+      } catch (_) { toast("Photo upload failed — it will work once Storage is enabled. An avatar was used instead."); }
     }
     await updateDoc(doc(db, "users", state.user.uid), updates);
     state.profile = { ...state.profile, ...updates };
@@ -968,77 +970,195 @@ $("profileSetupForm").addEventListener("submit", async (e) => {
     await enterApp();
   } catch (err) {
     setAuthLoading(null);
-    showAuthError("প্রোফাইল সংরক্ষণ হয়নি: " + friendlyAuthError(err));
+    showAuthError("Profile could not be saved: " + friendlyAuthError(err));
   }
 });
 $("skipSetup").addEventListener("click", async () => {
   state.deferEnterApp = false;
   await enterApp();
 });
-$("logoutBtn").addEventListener("click", async () => { setOnline(false); await signOut(auth); });
 function friendlyAuthError(err) {
   const map = {
-    "bad-name": "নাম ৩-২০ অক্ষরের হতে হবে, @ বা / থাকা যাবে না।",
-    "name-taken": "এই নামে আগেই আইডি আছে। অন্য নাম নাও।",
-    "name-not-found": "এই নামে কোনো আইডি নেই। আগে অ্যাকাউন্ট খুলো।",
-    "password-mismatch": "পাসওয়ার্ড দুটো মিলছে না। আবার লেখো।",
-    "id-failed": "আইডি বরাদ্দ করা যায়নি — আবার চেষ্টা করো।",
-    "auth/email-already-in-use": "এই নামে আগেই আইডি আছে।",
-    "auth/weak-password": "পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।",
-    "auth/user-not-found": "এই নামে কোনো আইডি নেই।",
-    "auth/wrong-password": "পাসওয়ার্ড ভুল।",
-    "auth/invalid-credential": "নাম বা পাসওয়ার্ড ভুল।",
-    "auth/requires-recent-login": "আবার লগইন করে চেষ্টা করো।",
-    "auth/too-many-requests": "অনেকবার চেষ্টা করেছো — কিছুক্ষণ পরে আবার চেষ্টা করো।"
+    "bad-name": "Name must be 3-20 characters, without @ or /.",
+    "name-taken": "This name is already taken. Choose another name.",
+    "name-not-found": "No account with this name. Create an account first.",
+    "password-mismatch": "The two passwords do not match. Try again.",
+    "id-failed": "Could not assign an ID — please try again.",
+    "auth/email-already-in-use": "This name is already taken.",
+    "auth/weak-password": "Password must be at least 6 characters.",
+    "auth/user-not-found": "No account with this name.",
+    "auth/wrong-password": "Wrong password.",
+    "auth/invalid-credential": "Name or password is wrong.",
+    "auth/requires-recent-login": "Please log in again and try.",
+    "auth/too-many-requests": "Too many attempts — please try again in a while."
   };
   return map[err.code] || err.message;
 }
 
-/* ---------- Profile settings ---------- */
-function fillProfileForm() {
-  const p = state.profile; if (!p) return;
-  $("pfNickname").value = p.nickname; $("pfColor").value = p.color || "#d6336c";
-  $("pfCountry").value = p.country || "Bangladesh"; $("pfGender").value = p.gender || "";
-  $("pfAge").value = p.age ?? ""; $("pfCity").value = p.city || "";
-  $("pfStatus").value = p.status || "online"; $("pfBio").value = p.bio || "";
-  $("pfAvatarPreview").src = avatarOf(p);
+/* ---------- Profile settings (v45) ----------
+   The Settings panel's profile form + password form are GONE — their
+   fields already live in the Profile table (Nick color, Gender, City,
+   Personal, Password rows), so the forms were pure duplication. The
+   one field with no Profile-table row is `status` (online/busy/away/
+   invisible): it now stays at its registration value (default
+   "online"; AVACS's own profile has no status editor either). `age`
+   stays editable: the Personal editor's birthday save computes it
+   (see ageFromBirthday, by the birthday handler). The registration
+   setup form (profileSetupForm) still collects age/status/bio. */
+
+/* ============================================================
+   v45 — AVACS Settings table (video 7).
+   The Settings panel is a two-column TABLE (grey label /
+   pale-yellow value, selected row blue) with a lavender "Settings"
+   header + X and bottom "Change" / "Main menu" pills — the same
+   row look as the Profile table. Rows in AVACS order: Change user,
+   Accept Private Messages, Color in chat, then our Private Chat
+   inbox row (kept so DMs stay reachable; NOT an AVACS option).
+   Tapping a row selects it AND opens its editor (like the Profile
+   table); "Change" opens the editor for the selected row; "Main
+   menu" closes the panel. The v44 menu + Account / My Profile /
+   Change Password sub-views are gone, and Sound is gone entirely
+   (Riad: "সাউন্ড আপতত না" — not for now).
+   New users-doc fields: pmFilter ("all" | "contacts", default
+   "all") and chatColor (hex, default the app text colour). Both
+   are self-updatable under the v28 rules (only role/banned/uid/
+   brId/createdAt are forbidden), so no rules change is needed.
+   ============================================================ */
+const DEFAULT_CHAT_COLOR = "#1C1C1C"; // body --text: the app's default message-text colour
+function chatColorOf(p) {
+  if (p && p.chatColor && /^#[0-9a-fA-F]{6}$/.test(p.chatColor)) return p.chatColor.toUpperCase();
+  return DEFAULT_CHAT_COLOR;
 }
-$("profileForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const updates = {
-    color: $("pfColor").value, country: $("pfCountry").value, gender: $("pfGender").value || "",
-    age: parseAge($("pfAge").value), city: $("pfCity").value.trim(),
-    status: $("pfStatus").value, bio: $("pfBio").value.trim()
-  };
-  const file = $("pfAvatar").files[0];
-  if (file) {
-    const snap = await uploadBytes(ref(storage, `avatars/${state.user.uid}/${Date.now()}_${file.name}`), file);
-    updates.avatarUrl = await getDownloadURL(snap.ref);
-  }
-  await updateDoc(doc(db, "users", state.user.uid), updates);
-  state.profile = { ...state.profile, ...updates };
-  $("meAvatar").src = avatarOf(state.profile); $("meName").innerHTML = avatarSvg(state.profile) + crownSvg(state.profile) + esc(state.profile.nickname);
-  $("meName").style.color = colorOf(state.profile);
-  toast("প্রোফাইল সংরক্ষণ হয়েছে।");
+function pmFilterLabel() {
+  return (myDoc().pmFilter === "contacts") ? "from Contact Book" : "from All";
+}
+let settingsSelected = "changeUser"; // AVACS f_010 highlights "Change user"
+function renderSettingsTable() {
+  const me = myDoc();
+  const unread = state.unreadDmCount || 0;
+  const rows = [
+    { key: "changeUser", label: "Change user", value: "" },
+    { key: "pmFilter", label: "Accept Private Messages", value: pmFilterLabel() },
+    { key: "chatColor", label: "Color in chat", value: chatColorOf(me) },
+    { key: "inbox", label: "Private Chat", value: unread ? `${unread} new` : "" }
+  ];
+  $("settingsTable").innerHTML = rows.map(r => `
+    <button type="button" class="profile-row ${settingsSelected === r.key ? "selected" : ""}" data-set="${r.key}">
+      <span class="sf-label">${esc(r.label)}</span><span class="sf-value">${esc(r.value)}</span></button>`).join("");
+  $("settingsTable").querySelectorAll(".profile-row").forEach(row => row.addEventListener("click", () => {
+    settingsSelected = row.dataset.set;
+    renderSettingsTable(); // refresh the highlight, then open the editor
+    openSettingsEditor(settingsSelected);
+  }));
+}
+function openSettingsEditor(key) {
+  if (key === "changeUser") openLogoutConfirm();
+  else if (key === "pmFilter") openPmFilterModal();
+  else if (key === "chatColor") openChatColorModal();
+  else if (key === "inbox") { showView("messages"); showPanel(); }
+}
+$("settingsChangeBtn").addEventListener("click", () => openSettingsEditor(settingsSelected));
+$("settingsMainMenuBtn").addEventListener("click", hidePanel);
+$("settingsTableClose").addEventListener("click", hidePanel);
+
+/* ---------- Change user — "Are you sure log out?" (AVACS) ----------
+   Yes signs out (the auth overlay / login popup returns); No closes
+   the dialog and stays logged in. */
+function openLogoutConfirm() { openModal("logoutConfirmModal"); }
+$("logoutConfirmYes").addEventListener("click", async () => {
+  closeTopModal(); setOnline(false); await signOut(auth);
+});
+$("logoutConfirmNo").addEventListener("click", closeTopModal);
+
+/* ---------- Accept Private Messages — "Choose PM filter" (AVACS) --
+   TWO options only (Riad: the middle rating one is not needed — the
+   rating system does not exist yet): "Accept from All users" +
+   "Accept from Contact Book only". Apply saves pmFilter to the users
+   doc. "Contact Book" = the friends list. */
+let pmFilterDraft = "all";
+function openPmFilterModal() {
+  pmFilterDraft = (myDoc().pmFilter === "contacts") ? "contacts" : "all";
+  renderPmFilterOptions();
+  openModal("pmFilterModal", { stack: true });
+}
+function renderPmFilterOptions() {
+  const opts = [
+    { value: "all", label: "Accept from All users" },
+    { value: "contacts", label: "Accept from Contact Book only" }
+  ];
+  $("pmFilterOptions").innerHTML = opts.map(o => `
+    <button type="button" class="search-opt ${pmFilterDraft === o.value ? "selected" : ""}" data-val="${o.value}">${esc(o.label)}</button>`).join("");
+  $("pmFilterOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+    pmFilterDraft = b.dataset.val; renderPmFilterOptions();
+  }));
+}
+$("pmFilterApplyBtn").addEventListener("click", async () => {
+  closeTopModal();
+  if (await saveProfileField({ pmFilter: pmFilterDraft }, "Private message filter saved.")) renderSettingsTable();
 });
 
-/* ---------- Change password (re-authenticate, then update) ---------- */
-$("passwordForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const cur = $("pwCurrent").value, nw = $("pwNew").value, nw2 = $("pwNew2").value;
-  $("pwMsg").hidden = true;
-  try {
-    if (nw !== nw2) throw { code: "password-mismatch" };
-    if (nw.length < 6) throw { code: "auth/weak-password" };
-    const cred = EmailAuthProvider.credential(state.profile.email, cur);
-    await reauthenticateWithCredential(state.user, cred);
-    await updatePassword(state.user, nw);
-    $("pwCurrent").value = $("pwNew").value = $("pwNew2").value = "";
-    toast("পাসওয়ার্ড বদলে গেছে।");
-  } catch (err) {
-    $("pwMsg").textContent = friendlyAuthError(err); $("pwMsg").hidden = false;
-  }
+/* ---------- Color in chat — "Choose your color" (AVACS) ----------
+   Same pattern as the v38 nick-colour picker (own ids so both pickers
+   can live side by side): THREE VERTICAL R/G/B sliders + tall preview
+   column, Apply / by RGB below. "by RGB" opens the black "Enter
+   RGB-value" dialog (video 7 f_060) via the shared field dialog.
+   Apply saves chatColor — the colour of the user's own message TEXT
+   in rooms and DMs; the NAME keeps its own colour (nickColor/hash). */
+let chatColorDraft = DEFAULT_CHAT_COLOR;
+function openChatColorModal() {
+  setChatColorInputs(chatColorOf(myDoc()));
+  openModal("chatColorModal", { stack: true });
+}
+function setChatColorInputs(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  $("chatColorR").value = r; $("chatColorG").value = g; $("chatColorB").value = b;
+  updateChatColorPreview();
+}
+function updateChatColorPreview() {
+  const r = +$("chatColorR").value, g = +$("chatColorG").value, b = +$("chatColorB").value;
+  chatColorDraft = rgbToHex(r, g, b);
+  $("chatColorRVal").textContent = r; $("chatColorGVal").textContent = g; $("chatColorBVal").textContent = b;
+  $("chatColorPreviewSwatch").style.background = chatColorDraft;
+  $("chatColorPreviewHex").textContent = chatColorDraft;
+}
+["chatColorR", "chatColorG", "chatColorB"].forEach(id => $(id).addEventListener("input", updateChatColorPreview));
+$("chatColorByRgbBtn").addEventListener("click", () => {
+  openFieldDialog({
+    title: "Enter RGB-value", type: "text", value: chatColorDraft.slice(1), maxLength: 6,
+    okLabel: "Apply", cancelLabel: "Cancel",
+    onOk: (v) => {
+      const hex = (v || "").trim().replace(/^#/, "");
+      if (!/^[0-9a-fA-F]{6}$/.test(hex)) { toast("Enter a valid RGB value — e.g. 465152."); return; }
+      closeTopModal();
+      setChatColorInputs("#" + hex.toUpperCase());
+    }
+  });
 });
+$("chatColorApplyBtn").addEventListener("click", async () => {
+  closeTopModal();
+  if (await saveProfileField({ chatColor: chatColorDraft }, "Chat color changed.")) renderSettingsTable();
+});
+
+/* ---------- PM filter enforcement ----------
+   A user with pmFilter "contacts" accepts private messages from
+   friends only. Friends = the friends collection (members [uidA,
+   uidB]); state.friendIds is kept fresh by renderFriendList. The
+   gate lives in openDm (new conversations) + sendDm (re-check). */
+async function isFriend(uid) {
+  if (!state.user || !uid || uid === state.user.uid) return false;
+  if (!state.friendIds) {
+    // Friends list not loaded yet (first seconds after login) — load it once.
+    try {
+      const snap = await getDocs(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)));
+      state.friendIds = new Set(snap.docs.flatMap(d => d.data().members).filter(id => id !== state.user.uid));
+    } catch (_) { state.friendIds = new Set(); }
+  }
+  return state.friendIds.has(uid);
+}
+async function pmAllows(peer) {
+  if (!peer || peer.pmFilter !== "contacts") return true;
+  return isFriend(peer.uid);
+}
 
 /* ============================================================
    ROOMS
@@ -1059,7 +1179,7 @@ function subscribeRooms() {
     renderRoomLists();
   }, (err) => {
     console.error("rooms listener:", err);
-    toast("রুম লোড হয়নি: " + (err.code || err.message));
+    toast("Rooms could not be loaded: " + (err.code || err.message));
   });
 }
 
@@ -1193,7 +1313,7 @@ async function joinRoom(roomId, initial = false) {
     renderChatLog(snap.docs.map(d => ({ id: d.id, ...d.data() })).reverse());
   }, (err) => {
     console.error("messages listener:", err);
-    toast("চ্যাট লোড হয়নি: " + (err.code || err.message));
+    toast("Chat could not be loaded: " + (err.code || err.message));
   });
   subscribeTyping(roomId);
   // v28: auto-prune old messages, fire-and-forget — never blocks entry.
@@ -1228,9 +1348,12 @@ function renderChatLog(messages) {
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
-      ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
+      ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="Photo">`
       : renderSmileys(m.text);
-    return `<div class="line${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
+    // v45: the message TEXT shows in the sender's chosen chat colour
+    // (their chatColor, or the app default); the NAME keeps its own
+    // colour (nickColor / hash colour) above.
+    return `<div class="line${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> <span style="color:${chatColorOf(sender)}">${body}</span></div>`;
   }).join("");
   state.renderedMsgIds = new Set(messages.map(m => m.id));
   if (isInitial) {
@@ -1245,12 +1368,12 @@ async function sendMessage() {
   if (!state.user || state.guest) return requireLogin();
   const text = $("msgInput").value.trim();
   if (!text) return;
-  if (!state.currentRoom) { toast("রুম লোড হচ্ছে, একটু পরে আবার চেষ্টা করো।"); return; }
+  if (!state.currentRoom) { toast("Rooms are still loading, please try again shortly."); return; }
   if (state.profile.suspendedUntil && state.profile.suspendedUntil.toDate() > new Date()) {
-    return toast("তোমার অ্যাকাউন্ট সাময়িক সাসপেন্ড করা হয়েছে।");
+    return toast("Your account is temporarily suspended.");
   }
   // Simple anti-spam: block identical message sent twice in a row quickly.
-  if (sendMessage._last === text && Date.now() - sendMessage._lastAt < 5000) return toast("একই মেসেজ বারবার পাঠিও না।");
+  if (sendMessage._last === text && Date.now() - sendMessage._lastAt < 5000) return toast("Don't send the same message repeatedly.");
   sendMessage._last = text; sendMessage._lastAt = Date.now();
   $("msgInput").value = "";
   try {
@@ -1262,7 +1385,7 @@ async function sendMessage() {
     closeModals(); // v25: the "Message to chat" popup closes after sending
   } catch (err) {
     $("msgInput").value = text; // put the text back so it isn't lost
-    toast("মেসেজ পাঠানো যায়নি: " + (err.code || err.message));
+    toast("Message could not be sent: " + (err.code || err.message));
     return;
   }
   try {
@@ -1290,7 +1413,7 @@ function subscribeTyping(roomId) {
       return at && Date.now() - at.getTime() < 10_000;
     });
     $("typingBar").hidden = others.length === 0;
-    $("typingBar").textContent = others.length ? others.map(t => t.nickname).join(", ") + " লিখছে..." : "";
+    $("typingBar").textContent = others.length ? others.map(t => t.nickname).join(", ") + " is typing..." : "";
   });
 }
 $("msgInput").addEventListener("focus", () => { if (state.guest || !state.user) openAuthOverlay(); });
@@ -1341,7 +1464,7 @@ $("smileyGrid").addEventListener("click", (e) => {
   tip.style.top = (cell.offsetTop + cell.offsetHeight + 4) + "px";
 });
 $("smileyInsertBtn").addEventListener("click", () => {
-  if (!selectedSmiley) { toast("একটা স্মাইলি বেছে নাও।"); return; }
+  if (!selectedSmiley) { toast("Choose a smiley first."); return; }
   $("msgInput").value += selectedSmiley; // codes go in as text, e.g. ":1867:"
   closeModals();
   openModal("msgModal");
@@ -1414,7 +1537,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
     createdAt: serverTimestamp(), memberCount: 0
   };
   const refDoc = await addDoc(collection(db, "rooms"), room);
-  closeModals(); toast("রুম তৈরি হয়েছে!");
+  closeModals(); toast("Room created!");
   await joinRoom(refDoc.id);
 });
 
@@ -1423,7 +1546,7 @@ function renderMembers() {
   const online = Object.values(state.usersById).filter(u => isOnline(u));
   $("membersList").innerHTML = online.map(u => `
     <li data-uid="${u.uid}"><img src="${avatarOf(u)}">${avatarSvg(u)}${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
-    <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
+    <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>No one is online.</li>";
   $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
 }
 // v27: the "সদস্য" button lived in the removed room header — its modal
@@ -1447,12 +1570,12 @@ function subscribeUsers() {
     const me = state.user && state.usersById[state.user.uid];
     if (me && me.banned && state.profile && !state.profile.banned) {
       state.profile = me;
-      toast("এই অ্যাকাউন্টটি ব্যান করা হয়েছে।");
+      toast("This account has been banned.");
       signOut(auth).catch(() => {});
     }
   }, (err) => {
     console.error("users listener:", err);
-    toast("ইউজার তালিকা লোড হয়নি: " + (err.code || err.message));
+    toast("User list could not be loaded: " + (err.code || err.message));
   });
 }
 
@@ -1469,7 +1592,7 @@ function renderUserLists() {
   const all = Object.values(state.usersById);
   const online = all.filter(u => isOnline(u) && u.uid !== state.user?.uid);
   $("onlineCount").textContent = online.length;
-  $("onlineList").innerHTML = online.map(userRow).join("") || "<li>কেউ অনলাইন নেই।</li>";
+  $("onlineList").innerHTML = online.map(userRow).join("") || "<li>No one is online.</li>";
   $("allUsersList").innerHTML = all.filter(u => u.uid !== state.user?.uid).map(userRow).join("");
   // Live online male/female counts in the big header-bar badges (totals,
   // including yourself — like the reference's blue/pink pills). Gender
@@ -1490,7 +1613,7 @@ function openProfile(uid) {
   $("pmName").innerHTML = avatarSvg(u) + crownSvg(u) + esc(u.nickname); $("pmName").style.color = colorOf(u);
   $("pmBrId").textContent = u.brId + roleSuffix(u);
   $("pmBio").textContent = u.bio || "";
-  $("pmMeta").textContent = profileMetaLine(u, "অন্যান্য");
+  $("pmMeta").textContent = profileMetaLine(u, "Other");
   $("pmDmBtn").onclick = () => { if (requireLogin()) return; closeModals(); openDm(u); };
   $("pmFriendBtn").onclick = () => { if (requireLogin()) return; sendFriendRequest(u); };
   $("pmReportBtn").onclick = () => { if (requireLogin()) return; reportUser(u); };
@@ -1498,14 +1621,14 @@ function openProfile(uid) {
 }
 
 async function sendFriendRequest(u) {
-  if (u.uid === state.user.uid) return toast("নিজেকে অনুরোধ পাঠানো যায় না।");
+  if (u.uid === state.user.uid) return toast("You cannot send a request to yourself.");
   const existing = await getDocs(query(collection(db, "friendRequests"),
     where("fromId", "==", state.user.uid), where("toId", "==", u.uid)));
-  if (!existing.empty) return toast("অনুরোধ আগেই পাঠানো হয়েছে।");
+  if (!existing.empty) return toast("Request already sent.");
   await addDoc(collection(db, "friendRequests"), {
     fromId: state.user.uid, toId: u.uid, status: "pending", createdAt: serverTimestamp()
   });
-  toast("বন্ধুত্বের অনুরোধ পাঠানো হয়েছে।");
+  toast("Friend request sent.");
 }
 
 function subscribeFriendRequests() {
@@ -1514,9 +1637,9 @@ function subscribeFriendRequests() {
       const req = { id: d.id, ...d.data() };
       const from = state.usersById[req.fromId] || { nickname: "?", brId: "" };
       return `<li><img src="${avatarOf(from)}"><span class="uname">${esc(from.nickname)}</span>
-        <button class="mini-btn" data-accept="${req.id}">গ্রহণ</button>
-        <button class="mini-btn" data-decline="${req.id}">বাতিল</button></li>`;
-    }).join("") || "<li>কোনো অনুরোধ নেই।</li>";
+        <button class="mini-btn" data-accept="${req.id}">Accept</button>
+        <button class="mini-btn" data-decline="${req.id}">Decline</button></li>`;
+    }).join("") || "<li>No requests.</li>";
     $("friendReqList").querySelectorAll("[data-accept]").forEach(b => b.addEventListener("click", () => respondFriendRequest(b.dataset.accept, true)));
     $("friendReqList").querySelectorAll("[data-decline]").forEach(b => b.addEventListener("click", () => respondFriendRequest(b.dataset.decline, false)));
   });
@@ -1529,25 +1652,26 @@ async function respondFriendRequest(reqId, accept) {
   await updateDoc(doc(db, "friendRequests", reqId), { status: accept ? "accepted" : "declined" });
   if (accept) {
     await addDoc(collection(db, "friends"), { members: [req.fromId, req.toId], createdAt: serverTimestamp() });
-    toast("নতুন বন্ধু হয়েছে! 🎉");
+    toast("You have a new friend! 🎉");
   }
 }
 async function renderFriendList() {
   if (!state.user) return;
   const snap = await getDocs(query(collection(db, "friends"), where("members", "array-contains", state.user.uid)));
   const friendIds = snap.docs.flatMap(d => d.data().members).filter(id => id !== state.user.uid);
-  $("friendList").innerHTML = friendIds.map(id => state.usersById[id]).filter(Boolean).map(userRow).join("") || "<li>এখনো বন্ধু নেই।</li>";
+  state.friendIds = new Set(friendIds); // v45: PM filter checks this (isFriend)
+  $("friendList").innerHTML = friendIds.map(id => state.usersById[id]).filter(Boolean).map(userRow).join("") || "<li>No friends yet.</li>";
   bindUserRows($("friendList"));
 }
 
 async function reportUser(u) {
-  const reason = prompt("কেন রিপোর্ট করছো? (যেমন: গালাগালি / স্প্যাম / হয়রানি)");
+  const reason = prompt("Why are you reporting? (e.g. abuse / spam / harassment)");
   if (!reason) return;
   await addDoc(collection(db, "reports"), {
     reporterId: state.user.uid, targetId: u.uid, reason,
     status: "open", createdAt: serverTimestamp()
   });
-  closeModals(); toast("রিপোর্ট পাঠানো হয়েছে। অ্যাডমিন দেখবে।");
+  closeModals(); toast("Report sent. An admin will review it.");
 }
 
 /* ============================================================
@@ -1682,7 +1806,7 @@ function openAgeDialog() {
 }
 $("ageDialogApply").addEventListener("click", () => {
   const from = parseAge($("ageFromInput").value), to = parseAge($("ageToInput").value);
-  if (from != null && to != null && from > to) return toast("From বয়স To-এর চেয়ে বেশি হতে পারে না।");
+  if (from != null && to != null && from > to) return toast("From age cannot be greater than To age.");
   searchState.filters.ageFrom = from; searchState.filters.ageTo = to;
   renderSearchForm(); closeTopModal();
 });
@@ -1730,7 +1854,7 @@ function renderSearchResults() {
       <span class="sr-nick" style="color:${colorOf(u)}">${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}</span>
       <span class="sr-age">${u.age != null ? esc(u.age) + " yr(s)" : "?"}</span>
       <span class="sr-city">${esc(u.city || "")}</span></li>`).join("")
-    || "<li>কাউকে পাওয়া যায়নি।</li>";
+    || "<li>No one found.</li>";
   $("searchResultsList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => {
     searchState.selectedUid = el.dataset.uid;
     renderSearchResults();
@@ -1748,7 +1872,7 @@ $("searchResultsNextBtn").addEventListener("click", () => {
 });
 $("searchResultsInfoBtn").addEventListener("click", () => {
   const u = searchState.selectedUid && state.usersById[searchState.selectedUid];
-  if (!u) return toast("প্রথমে একজন ইউজার বেছে নাও।");
+  if (!u) return toast("Choose a user first.");
   openSearchProfile(u);
 });
 
@@ -1815,7 +1939,15 @@ function runSearchProfileAction(action, u) {
 function dmChatId(a, b) { return [a, b].sort().join("__"); }
 
 async function openDm(peer) {
+  // v45: PM filter — a contacts-only user accepts DMs from friends
+  // only. A conversation that already exists (they messaged first, or
+  // were friends before) stays open for replies.
+  if (!(await pmAllows(peer))) {
+    const snap = await getDoc(doc(db, "privateChats", dmChatId(state.user.uid, peer.uid)));
+    if (!snap.exists()) { toast("This user accepts private messages from contacts only."); return; }
+  }
   state.dmPeer = peer;
+  state.dmPeerMessaged = false; // set true by the listener if the peer ever messaged here
   $("dmTitle").innerHTML = `💬 ${avatarSvg(peer)}${crownSvg(peer)}${esc(peer.nickname)} (${esc(peer.brId)})`;
   openModal("dmModal");
   const chatId = dmChatId(state.user.uid, peer.uid);
@@ -1825,10 +1957,16 @@ async function openDm(peer) {
   if (state.unsubDmLog) state.unsubDmLog();
   const q = query(collection(db, "privateChats", chatId, "messages"), orderBy("createdAt"), limit(200));
   state.unsubDmLog = onSnapshot(q, (snap) => {
+    // v45: track whether the peer has ever messaged in this chat — the
+    // PM filter re-check in sendDm allows replies in a conversation
+    // the peer already joined.
+    if (snap.docs.some(d => d.data().senderId === peer.uid)) state.dmPeerMessaged = true;
     $("dmLog").innerHTML = snap.docs.map(d => {
       const m = d.data();
       const mine = m.senderId === state.user.uid;
-      return `<div class="bubble ${mine ? "mine" : ""}">${renderSmileys(m.text)}<span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
+      const who = mine ? state.usersById[state.user.uid] : state.usersById[peer.uid];
+      // v45: each bubble's text shows in its sender's chat colour.
+      return `<div class="bubble ${mine ? "mine" : ""}"><span style="color:${chatColorOf(who)}">${renderSmileys(m.text)}</span><span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
     }).join("");
     $("dmLog").scrollTop = $("dmLog").scrollHeight;
     // Mark peer messages as read.
@@ -1842,12 +1980,21 @@ async function openDm(peer) {
   }, (err) => {
     // A denied read must be visible, not a silently empty modal.
     console.error("dm listener:", err);
-    toast("প্রাইভেট মেসেজ লোড হয়নি: " + (err.code || err.message));
+    toast("Private messages could not be loaded: " + (err.code || err.message));
   });
 }
 async function sendDm() {
   const text = $("dmInput").value.trim();
   if (!text || !state.dmPeer) return;
+  // v45: PM filter re-check — a contacts-only peer who never messaged
+  // in this chat and is not a friend cannot receive a first message
+  // (the gate in openDm normally stops this earlier; this covers a
+  // filter change made after the DM was opened).
+  const peerLive = state.usersById[state.dmPeer.uid] || state.dmPeer;
+  if (!(await pmAllows(peerLive)) && !state.dmPeerMessaged) {
+    toast("This user accepts private messages from contacts only.");
+    return;
+  }
   const chatId = dmChatId(state.user.uid, state.dmPeer.uid);
   $("dmInput").value = "";
   await addDoc(collection(db, "privateChats", chatId, "messages"), {
@@ -1888,14 +2035,14 @@ async function renderDmList() {
       rows.push(`<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${avatarSvg(peer)}${crownSvg(peer)}${esc(peer.nickname)}</span>
         <span class="uinfo">${esc(c.lastMessage || "")}</span></span>${unread ? `<i class="badge" style="margin-left:auto">${unread > 99 ? "99+" : unread}</i>` : ""}</li>`);
     }
-    $("dmList").innerHTML = rows.join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
+    $("dmList").innerHTML = rows.join("") || "<li>No private chats yet.</li>";
     // Only the DM opener here — NOT bindUserRows (that would also
     // attach the profile opener to the same rows and open two modals).
     $("dmList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => openDm(state.usersById[el.dataset.uid])));
   } catch (e) {
     // A failed inbox load must be visible, not a silently empty list.
     console.error("dm list:", e);
-    toast("ইনবক্স লোড হয়নি: " + (e.code || e.message));
+    toast("Inbox could not be loaded: " + (e.code || e.message));
   }
 }
 
@@ -1906,21 +2053,16 @@ function renderProfilePanel() {
   // serverTimestamp sentinel, which has no date yet.
   const p = (state.user && state.usersById[state.user.uid]) || state.profile;
   if (!p) return;
-  $("myAvatar").src = avatarOf(p);
-  $("myName").innerHTML = avatarSvg(p) + crownSvg(p) + esc(p.nickname);
-  $("myName").style.color = colorOf(p);
-  $("myBrId").textContent = p.brId + roleSuffix(p);
-  $("myBio").textContent = p.bio || "";
-  $("myMeta").textContent = profileMetaLine(p);
-  // v38: the account strip name (top of the panel) shows the same
-  // avatar + crown as the card, and the AVACS profile table below
-  // the card is re-rendered from the same live doc.
+  // v42: the my-profile card is gone (the Profile panel is only the
+  // AVACS table now) — the account strip name (in the Purse admin
+  // section since v45) still shows the same avatar + crown, and the
+  // table is re-rendered from the same live doc.
   $("meName").innerHTML = avatarSvg(p) + crownSvg(p) + esc(p.nickname);
   $("meName").style.color = colorOf(p);
   renderProfileTable();
   // If the join date is still missing (fresh registration), reload the
-  // profile once from Firestore so the card shows the real date
-  // instead of a blank — and never "Invalid Date".
+  // profile once from Firestore so state.profile carries the real
+  // server timestamp instead of the sentinel.
   if (!fmtDate(p.createdAt) && state.user && !renderProfilePanel._refreshed) {
     renderProfilePanel._refreshed = true;
     getDoc(doc(db, "users", state.user.uid)).then(s => {
@@ -1929,8 +2071,6 @@ function renderProfilePanel() {
   }
   updateMsgBadge();
 }
-$("editProfileBtn").addEventListener("click", () => { showView("settings"); showPanel(); });
-$("inboxBtn").addEventListener("click", () => { showView("messages"); showPanel(); });
 
 /* ============================================================
    v38 — AVACS own-profile table + editors (Riad's video 6).
@@ -1967,7 +2107,7 @@ async function saveProfileField(updates, okMsg) {
   try {
     await updateDoc(doc(db, "users", state.user.uid), updates);
   } catch (err) {
-    toast("সংরক্ষণ হয়নি: " + friendlyAuthError(err));
+    toast("Could not be saved: " + friendlyAuthError(err));
     return false;
   }
   mergeOwnProfile(updates);
@@ -2006,7 +2146,7 @@ $("infoModalClose").addEventListener("click", () => { infoModalPrimaryCb = null;
 
 /* ---------- Profile table ---------- */
 function genderLabel(g) {
-  return g === "male" ? "Male" : g === "female" ? "Female" : g === "other" ? "Other" : "যোগ করো";
+  return g === "male" ? "Male" : g === "female" ? "Female" : g === "other" ? "Other" : "Add";
 }
 function renderProfileTable() {
   const el = $("profileTable");
@@ -2021,10 +2161,10 @@ function renderProfileTable() {
     { field: "avatar", label: "Avatar", value: avatarName(p) || "None" },
     { field: "nickcolor", label: "Nick color", value: p.nickColor
       ? `<span class="pt-color-dot" style="background:${esc(p.nickColor)}"></span><span>${esc(p.nickColor)}</span>` : "Default", html: true },
-    { field: "personal", label: "Personal", value: personalSummary || "যোগ করো" },
-    { field: "city", label: "City", value: p.city || "যোগ করো" },
-    { field: "country", label: "Country/region", value: p.country || "যোগ করো" },
-    { field: "email", label: "E-mail", value: isRealEmail(p.email) ? p.email : "যোগ করো" },
+    { field: "personal", label: "Personal", value: personalSummary || "Add" },
+    { field: "city", label: "City", value: p.city || "Add" },
+    { field: "country", label: "Country/region", value: p.country || "Add" },
+    { field: "email", label: "E-mail", value: isRealEmail(p.email) ? p.email : "Add one" },
     { field: "userid", label: "User ID", value: String(p.brId ?? p.userId ?? "") }
   ];
   el.innerHTML = rows.map(r => `
@@ -2066,8 +2206,8 @@ function editNick() {
   openFieldDialog({ title: "Nick", type: "text", value: me.nickname || "", maxLength: 20, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (v) => {
     closeTopModal();
     const newNick = (v || "").trim();
-    if (!newNick) { toast("নাম লেখো।"); return; }
-    if (!validNickname(newNick)) { toast("নাম ৩-২০ অক্ষরের হতে হবে, @ বা / থাকা যাবে না।"); return; }
+    if (!newNick) { toast("Enter a name."); return; }
+    if (!validNickname(newNick)) { toast("Name must be 3-20 characters, without @ or /."); return; }
     await changeNickname(newNick);
   }});
 }
@@ -2075,7 +2215,7 @@ async function changeNickname(newNick) {
   const me = myDoc();
   const oldNick = me.nickname || "";
   const uid = state.user.uid;
-  if (newNick === oldNick) { toast("এটাই তোমার বর্তমান নাম।"); return; }
+  if (newNick === oldNick) { toast("This is already your current name."); return; }
   const newKey = newNick.toLowerCase(), oldKey = oldNick.toLowerCase();
   try {
     if (newKey !== oldKey) {
@@ -2094,7 +2234,7 @@ async function changeNickname(newNick) {
     await updateProfile(auth.currentUser, { displayName: newNick }).catch(() => {});
     mergeOwnProfile({ nickname: newNick });
     renderProfilePanel();
-    toast("নাম বদলে গেছে।");
+    toast("Name changed.");
   } catch (err) {
     // A race (someone took the name after the check) surfaces as a
     // refused claim create — re-check and show the AVACS popup then.
@@ -2102,7 +2242,7 @@ async function changeNickname(newNick) {
       const snap = await getDoc(doc(db, "usernames", newKey));
       if (snap.exists() && snap.data().uid !== uid) return showNickTaken(newNick);
     } catch (_) {}
-    toast("নাম বদলানো যায়নি: " + friendlyAuthError(err));
+    toast("Name could not be changed: " + friendlyAuthError(err));
   }
 }
 function showNickTaken(newNick) {
@@ -2130,17 +2270,17 @@ async function reloginAs(nick) {
 function editPassword() {
   openFieldDialog({ title: "Enter CURRENT password", type: "text", maxLength: 100, okLabel: "Apply", cancelLabel: "Cancel", onOk: (cur) => {
     closeTopModal();
-    if (!cur) { toast("বর্তমান পাসওয়ার্ড লেখো।"); return; }
+    if (!cur) { toast("Enter your current password."); return; }
     openFieldDialog({ title: "Enter NEW password", type: "text", maxLength: 100, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (nw) => {
       closeTopModal();
-      if (!nw || nw.length < 6) { toast("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।"); return; }
+      if (!nw || nw.length < 6) { toast("New password must be at least 6 characters."); return; }
       try {
         const cred = EmailAuthProvider.credential(myDoc().email, cur);
         await reauthenticateWithCredential(state.user, cred);
         await updatePassword(state.user, nw);
         openInfoModal({ title: "ℹ️ Password changed", text: `Your password successfully changed to: ${nw}`, closeLabel: "Close" });
       } catch (err) {
-        toast("পাসওয়ার্ড বদলানো যায়নি: " + friendlyAuthError(err));
+        toast("Password could not be changed: " + friendlyAuthError(err));
       }
     }});
   }});
@@ -2169,9 +2309,9 @@ function renderGenderOptions() {
   }));
 }
 $("genderApplyBtn").addEventListener("click", async () => {
-  if (!genderPick) { toast("একটা বেছে নাও।"); return; }
+  if (!genderPick) { toast("Choose one."); return; }
   closeTopModal();
-  if (genderPick !== (myDoc().gender || "")) await saveProfileField({ gender: genderPick }, "লিঙ্গ সংরক্ষণ হয়েছে।");
+  if (genderPick !== (myDoc().gender || "")) await saveProfileField({ gender: genderPick }, "Gender saved.");
 });
 
 /* ---------- Avatar picker (AVACS) ----------
@@ -2210,7 +2350,7 @@ function renderAvatarList() {
 $("avatarOkBtn").addEventListener("click", async () => {
   const cur = myDoc().avatar || null;
   closeTopModal();
-  if (avatarSelected !== cur) await saveProfileField({ avatar: avatarSelected }, avatarSelected ? "Avatar বদলে গেছে।" : "Avatar সরানো হয়েছে।");
+  if (avatarSelected !== cur) await saveProfileField({ avatar: avatarSelected }, avatarSelected ? "Avatar changed." : "Avatar removed.");
 });
 $("avatarNextBtn").addEventListener("click", () => { avatarPage++; renderAvatarList(); });
 
@@ -2259,16 +2399,16 @@ function openColorModal() {
 ["colorR", "colorG", "colorB"].forEach(id => $(id).addEventListener("input", updateColorPreview));
 $("colorByRgbBtn").addEventListener("click", () => {
   const v = ($("colorHexInput").value || "").trim().replace(/^#/, "");
-  if (!/^[0-9a-fA-F]{6}$/.test(v)) return toast("সঠিক RGB লেখো — যেমন 00FFCC।");
+  if (!/^[0-9a-fA-F]{6}$/.test(v)) return toast("Enter a valid RGB value — e.g. 00FFCC.");
   setColorInputs("#" + v.toUpperCase());
 });
 $("colorApplyBtn").addEventListener("click", async () => {
   closeTopModal();
-  await saveProfileField({ nickColor: colorDraft }, "নামের রং বদলে গেছে।");
+  await saveProfileField({ nickColor: colorDraft }, "Nick color changed.");
 });
 $("colorDefaultBtn").addEventListener("click", async () => {
   closeTopModal();
-  await saveProfileField({ nickColor: null }, "ডিফল্ট রং ফিরিয়ে দেওয়া হয়েছে।");
+  await saveProfileField({ nickColor: null }, "Default color restored.");
 });
 $("colorCancelBtn").addEventListener("click", closeTopModal);
 
@@ -2319,11 +2459,22 @@ function openBirthdayModal() {
   $("birthdayInput").value = myDoc().birthday || "";
   openModal("birthdayModal", { stack: true });
 }
+/* v45: the Profile table has no age row (AVACS's Personal has none
+   either), so saving a birthday also computes and saves `age` — the
+   search filters + user rows read it. Clearing the birthday clears it. */
+function ageFromBirthday(v) {
+  const bd = parseBirthday(v);
+  if (!bd) return null;
+  const now = new Date();
+  let age = now.getFullYear() - bd.year;
+  if (now.getMonth() + 1 < bd.month || (now.getMonth() + 1 === bd.month && now.getDate() < bd.day)) age--;
+  return (age >= 0 && age <= 120) ? age : null;
+}
 $("birthdayApplyBtn").addEventListener("click", async () => {
   const v = $("birthdayInput").value;
-  if (v && !parseBirthday(v)) { toast("সঠিক জন্মতারিখ দাও।"); return; }
+  if (v && !parseBirthday(v)) { toast("Enter a valid birthday."); return; }
   closeTopModal();
-  await saveProfileField({ birthday: v || null });
+  await saveProfileField({ birthday: v || null, age: v ? ageFromBirthday(v) : null });
   renderPersonalRows();
 });
 $("birthdayCancelBtn").addEventListener("click", closeTopModal);
@@ -2393,7 +2544,7 @@ function renderCountryList() {
   }));
 }
 $("countryChooseBtn").addEventListener("click", async () => {
-  if (!countrySelected) { toast("একটা দেশ বেছে নাও।"); return; }
+  if (!countrySelected) { toast("Choose a country."); return; }
   closeTopModal();
   await saveProfileField({ country: countrySelected });
 });
@@ -2437,21 +2588,21 @@ async function saveEmail(raw) {
   const me = myDoc();
   const current = me.email || "";
   const target = (raw || "").trim();
-  if (target === current) { toast("ইমেইল আগের মতোই আছে।"); return; }
-  if (target && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) { toast("সঠিক ইমেইল লেখো।"); return; }
+  if (target === current) { toast("E-mail is already the same."); return; }
+  if (target && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) { toast("Enter a valid e-mail."); return; }
   if (!target) {
     // v39: the recovery e-mail can only be replaced, never removed —
     // see the header comment above. No Auth call is made here.
-    toast("ইমেইল মুছতে পারবে না — অন্য ইমেইল দিয়ে বদলাতে পারবে।");
+    toast("You cannot remove your e-mail — you can replace it with another one.");
     return;
   }
   try {
     await updateEmailWithReauth(target);
   } catch (err) {
     if (err && err.code === "auth/email-already-in-use") {
-      toast("এই ইমেইল অন্য অ্যাকাউন্টে ব্যবহার হচ্ছে।");
+      toast("This e-mail is already used by another account.");
     } else {
-      toast("ইমেইল বদলানো যায়নি: " + friendlyAuthError(err));
+      toast("E-mail could not be changed: " + friendlyAuthError(err));
     }
     return;
   }
@@ -2468,7 +2619,7 @@ async function saveEmail(raw) {
     } catch (_) { /* the verification link was still sent */ }
   }
   startEmailSyncPoll(target);
-  toast("ভেরিফিকেশন লিংক পাঠানো হয়েছে " + target + "-এ — লিংকে ক্লিক করলেই ইমেইল বদলাবে।");
+  toast("Verification link sent to " + target + " — click the link and your e-mail will change.");
 }
 async function updateEmailWithReauth(targetEmail) {
   try {
@@ -2529,10 +2680,10 @@ function askCurrentPassword() {
 
 // Unread private messages: count unread (read == false) messages sent
 // by others across all my private chats. Shown on the Profile toolbar
-// button and on the inbox entry inside the Profile panel.
+// button and on the inbox entry inside the Settings panel.
 async function updateMsgBadge() {
-  const badge = $("msgBadge"), inboxBadge = $("inboxBadge");
-  if (!state.user) { badge.hidden = true; if (inboxBadge) inboxBadge.hidden = true; return; }
+  const badge = $("msgBadge");
+  if (!state.user) { badge.hidden = true; state.unreadDmCount = 0; return; }
   try {
     const snap = await getDocs(query(collection(db, "privateChats"), where("members", "array-contains", state.user.uid)));
     let total = 0;
@@ -2542,7 +2693,10 @@ async function updateMsgBadge() {
     }
     const label = total > 99 ? "99+" : String(total);
     badge.hidden = total === 0; badge.textContent = label;
-    if (inboxBadge) { inboxBadge.hidden = total === 0; inboxBadge.textContent = label; }
+    // v45: the Settings table's Private Chat row shows the unread count
+    // ("N new") from this state — refresh it live when Settings is open.
+    state.unreadDmCount = total;
+    if (state.currentView === "settings") renderSettingsTable();
   } catch (e) { console.error("badge:", e); /* badge is best-effort; never break the app */ }
 }
 // Live badge: recompute whenever my private-chat list changes.
@@ -2575,8 +2729,8 @@ async function renderLeaderboard() {
   $("leaderboardList").innerHTML = users.map((u, i) => {
     const medal = ["🥇", "🥈", "🥉"][i] || `${i + 1}.`;
     return `<li>${medal} ${avatarSvg(u)}${crownSvg(u)}<span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
-      <span class="uinfo">${esc(u.brId)}</span><span class="pts">${u[field] || 0} মেসেজ</span></li>`;
-  }).join("") || "<li>এখনো কেউ মেসেজ পাঠায়নি।</li>";
+      <span class="uinfo">${esc(u.brId)}</span><span class="pts">${u[field] || 0} messages</span></li>`;
+  }).join("") || "<li>No one has sent a message yet.</li>";
 }
 
 /* ============================================================
@@ -2603,7 +2757,7 @@ $("adminAnnounceForm").addEventListener("submit", async (e) => {
   await addDoc(collection(db, "announcements"), {
     text: $("adminAnnounceText").value.trim(), authorId: state.user.uid, createdAt: serverTimestamp()
   });
-  $("adminAnnounceText").value = ""; toast("ঘোষণা পাঠানো হয়েছে।");
+  $("adminAnnounceText").value = ""; toast("Announcement sent.");
 });
 
 /* ============================================================
@@ -2628,9 +2782,9 @@ function ensureAdminExtras() {
     const box = document.createElement("div");
     box.id = "adminExportBox";
     box.innerHTML = `
-      <h3>📊 ইউজার তালিকা — Google Sheets</h3>
-      <p class="muted small">CSV ডাউনলোড করো, তারপর Google Sheets-এ File → Import → Upload করে খুলো। কলাম: Nickname, User ID, Join Date, Country, Online Status। পাসওয়ার্ড কখনো এক্সপোর্ট হয় না — পাসওয়ার্ড শুধু Firebase Auth-এ (হ্যাশ করা) থাকে।</p>
-      <button class="primary-btn" id="adminExportCsvBtn" type="button">📥 CSV ডাউনলোড করো</button>
+      <h3>📊 User list — Google Sheets</h3>
+      <p class="muted small">Download the CSV, then in Google Sheets use File → Import → Upload to open it. Columns: Nickname, User ID, Join Date, Country, Online Status. Passwords are never exported — passwords stay only in Firebase Auth (hashed).</p>
+      <button class="primary-btn" id="adminExportCsvBtn" type="button">📥 Download CSV</button>
       <span class="muted small" id="adminExportInfo"></span>`;
     panel.insertBefore(box, $("adminStats"));
     $("adminExportCsvBtn").addEventListener("click", downloadUsersCsv);
@@ -2639,13 +2793,13 @@ function ensureAdminExtras() {
     const f = document.createElement("input");
     f.id = "adminUserFilter";
     f.type = "search";
-    f.placeholder = "নাম / আইডি দিয়ে খুঁজুন...";
+    f.placeholder = "Search by name / ID...";
     f.addEventListener("input", () => { state.adminUserFilter = f.value.trim().toLowerCase(); renderAdminUserList(); });
     panel.insertBefore(f, $("adminUserList"));
   }
   if (!$("adminAnnounceList") && $("adminAnnounceForm")) {
     const h = document.createElement("h3");
-    h.textContent = "ঘোষণাসমূহ";
+    h.textContent = "Announcements";
     const ul = document.createElement("ul");
     ul.id = "adminAnnounceList"; ul.className = "user-list";
     $("adminAnnounceForm").insertAdjacentElement("afterend", h);
@@ -2653,7 +2807,7 @@ function ensureAdminExtras() {
   }
   if (!$("adminRoomList") && $("adminAnnounceList")) {
     const h = document.createElement("h3");
-    h.textContent = "রুমসমূহ";
+    h.textContent = "Rooms";
     const ul = document.createElement("ul");
     ul.id = "adminRoomList"; ul.className = "user-list";
     $("adminAnnounceList").insertAdjacentElement("afterend", h);
@@ -2677,7 +2831,7 @@ function csvCell(v) {
    country, online status. NEVER passwords: they live only in
    Firebase Auth (hashed) and are never exported, logged or stored. */
 function downloadUsersCsv() {
-  if (!isAdmin()) return toast("শুধু অ্যাডমিনের জন্য।");
+  if (!isAdmin()) return toast("Admins only.");
   const users = [...(state.adminUsers || [])]
     .filter(u => u.nickname)
     .sort((a, b) => (a.userId ?? 0) - (b.userId ?? 0));
@@ -2698,8 +2852,8 @@ function downloadUsersCsv() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   const info = $("adminExportInfo");
-  if (info) info.textContent = `${users.length} জন ইউজার এক্সপোর্ট হয়েছে। Google Sheets-এ File → Import → Upload থেকে ফাইলটি খুলো।`;
-  toast("CSV ডাউনলোড হয়েছে।");
+  if (info) info.textContent = `${users.length} users exported. Open the file in Google Sheets via File → Import → Upload.`;
+  toast("CSV downloaded.");
 }
 
 /* User list with nickname, numeric ID, join date, country and
@@ -2717,59 +2871,59 @@ function renderAdminUserList() {
     const suspended = u.suspendedUntil && u.suspendedUntil.toDate
       && u.suspendedUntil.toDate() > new Date();
     return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}</span>
-      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${roleLabel(u.role)}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${isOnline(u) ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
+      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${roleLabel(u.role)}${u.banned ? " • 🚫 Banned" : ""}${suspended ? " • ⏸️ Suspended" : ""} • ${isOnline(u) ? "🟢 Online" : "⚪ Offline"} • Joined: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
       <span style="margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end">
-        <select class="role-select" data-role="${u.uid}" ${isMe || u.role === "admin" ? "disabled" : ""} title="রোল বদলাও">
-          <option value="user" ${u.role === "user" ? "selected" : ""}>ইউজার</option>
-          <option value="super_moderator" ${u.role === "super_moderator" ? "selected" : ""}>সুপার মডারেটর</option>
-          <option value="merchant" ${u.role === "merchant" ? "selected" : ""}>মার্চেন্ট</option>
-          <option value="admin" ${u.role === "admin" ? "selected" : ""} disabled>অ্যাডমিন</option>
+        <select class="role-select" data-role="${u.uid}" ${isMe || u.role === "admin" ? "disabled" : ""} title="Change role">
+          <option value="user" ${u.role === "user" ? "selected" : ""}>User</option>
+          <option value="super_moderator" ${u.role === "super_moderator" ? "selected" : ""}>Super Moderator</option>
+          <option value="merchant" ${u.role === "merchant" ? "selected" : ""}>Merchant</option>
+          <option value="admin" ${u.role === "admin" ? "selected" : ""} disabled>Admin</option>
         </select>
-        <button class="mini-btn" data-ban="${u.uid}" ${isMe ? "disabled" : ""}>${u.banned ? "আনব্যান" : "ব্যান"}</button>
-        <button class="mini-btn" data-suspend="${u.uid}" ${isMe ? "disabled" : ""}>${suspended ? "সাসপেন্ড তুলো" : "সাসপেন্ড ১ দিন"}</button>
-        <button class="mini-btn" data-promote="${u.uid}" ${isMe ? "disabled" : ""}>${u.role === "admin" ? "ডিমোট" : "অ্যাডমিন করো"}</button>
-        <button class="mini-btn danger" data-delete-user="${u.uid}" ${isMe ? "disabled" : ""}>মুছো</button>
+        <button class="mini-btn" data-ban="${u.uid}" ${isMe ? "disabled" : ""}>${u.banned ? "Unban" : "Ban"}</button>
+        <button class="mini-btn" data-suspend="${u.uid}" ${isMe ? "disabled" : ""}>${suspended ? "Unsuspend" : "Suspend 1 day"}</button>
+        <button class="mini-btn" data-promote="${u.uid}" ${isMe ? "disabled" : ""}>${u.role === "admin" ? "Demote" : "Make admin"}</button>
+        <button class="mini-btn danger" data-delete-user="${u.uid}" ${isMe ? "disabled" : ""}>Delete</button>
       </span></li>`;
-  }).join("") || "<li>কোনো ইউজার পাওয়া যায়নি।</li>";
+  }).join("") || "<li>No users found.</li>";
   list.querySelectorAll("[data-ban]").forEach(b => b.addEventListener("click", async () => {
     const u = (state.adminUsers || []).find(x => x.uid === b.dataset.ban);
     if (!u) return;
-    if (u.uid === state.user.uid) return toast("নিজেকে ব্যান করা যায় না।");
+    if (u.uid === state.user.uid) return toast("You cannot ban yourself.");
     try {
       await updateDoc(doc(db, "users", u.uid), { banned: !u.banned });
-      toast(u.banned ? "আনব্যান করা হয়েছে।" : "ব্যান করা হয়েছে।");
+      toast(u.banned ? "Unbanned." : "Banned.");
       renderAdmin();
-    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+    } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
   }));
   list.querySelectorAll("[data-suspend]").forEach(b => b.addEventListener("click", async () => {
     const u = (state.adminUsers || []).find(x => x.uid === b.dataset.suspend);
     if (!u) return;
-    if (u.uid === state.user.uid) return toast("নিজেকে সাসপেন্ড করা যায় না।");
+    if (u.uid === state.user.uid) return toast("You cannot suspend yourself.");
     try {
       const suspended = u.suspendedUntil && u.suspendedUntil.toDate
         && u.suspendedUntil.toDate() > new Date();
       if (suspended) {
         await updateDoc(doc(db, "users", u.uid), { suspendedUntil: null });
-        toast("সাসপেন্ড তুলে নেওয়া হয়েছে।");
+        toast("Suspension removed.");
       } else {
         const until = Timestamp.fromDate(new Date(Date.now() + 24 * 60 * 60 * 1000));
         await updateDoc(doc(db, "users", u.uid), { suspendedUntil: until });
-        toast("১ দিনের জন্য সাসপেন্ড করা হয়েছে।");
+        toast("Suspended for 1 day.");
       }
       renderAdmin();
-    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+    } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
   }));
   list.querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", async () => {
     const u = (state.adminUsers || []).find(x => x.uid === b.dataset.promote);
     if (!u) return;
     if (u.uid === state.user.uid && u.role === "admin") {
-      return toast("নিজেকে ডিমোট করা যায় না — অন্তত একজন অ্যাডমিন থাকতে হবে।");
+      return toast("You cannot demote yourself — at least one admin must remain.");
     }
     try {
       await updateDoc(doc(db, "users", u.uid), { role: u.role === "admin" ? "user" : "admin" });
-      toast("রোল বদলানো হয়েছে।");
+      toast("Role changed.");
       renderAdmin();
-    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+    } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
   }));
   /* v31: role assignment — admin only (rules enforce it too: a user
      cannot change their own role, and only isAdmin() may write
@@ -2780,16 +2934,16 @@ function renderAdminUserList() {
   list.querySelectorAll("[data-role]").forEach(s => s.addEventListener("change", async () => {
     const u = (state.adminUsers || []).find(x => x.uid === s.dataset.role);
     if (!u) return;
-    if (u.uid === state.user.uid) return toast("নিজের রোল বদলানো যায় না।");
-    if (u.role === "admin") return toast("অ্যাডমিনের রোল এখান থেকে বদলানো যায় না।");
+    if (u.uid === state.user.uid) return toast("You cannot change your own role.");
+    if (u.role === "admin") return toast("An admin's role cannot be changed here.");
     const newRole = s.value;
     if (!["user", "super_moderator", "merchant"].includes(newRole)) return;
     if (newRole === u.role) return;
     try {
       await updateDoc(doc(db, "users", u.uid), { role: newRole });
-      toast(`"${u.nickname}" এখন ${roleLabel(newRole)}।`);
+      toast(`"${u.nickname}" is now ${roleLabel(newRole)}.`);
       renderAdmin();
-    } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); renderAdmin(); }
+    } catch (err) { toast("Failed: " + (err.message || err.code || "")); renderAdmin(); }
   }));
   list.querySelectorAll("[data-delete-user]").forEach(b => b.addEventListener("click", () => deleteUserAccount(b.dataset.deleteUser)));
 }
@@ -2799,10 +2953,10 @@ function renderAdminUserList() {
    the admin removes it in Firebase Console > Authentication, and
    until then the nickname cannot be re-registered. */
 async function deleteUserAccount(uid) {
-  if (uid === state.user?.uid) return toast("নিজের অ্যাকাউন্ট মুছা যায় না।");
+  if (uid === state.user?.uid) return toast("You cannot delete your own account.");
   const u = (state.adminUsers || []).find(x => x.uid === uid) || state.usersById[uid];
-  if (!u || !u.nickname) return toast("ইউজার পাওয়া যায়নি।");
-  if (!confirm(`"${u.nickname}" (ID ${u.userId ?? u.brId ?? "?"}) এর অ্যাকাউন্ট মুছে ফেলবে?\nপ্রোফাইল ও নামের দাবি মুছে যাবে। এই কাজ ফেরানো যাবে না।`)) return;
+  if (!u || !u.nickname) return toast("User not found.");
+  if (!confirm(`"${u.nickname}" (ID ${u.userId ?? u.brId ?? "?"}) — delete this account?\nThe profile and name claim will be deleted. This cannot be undone.`)) return;
   try {
     const key = u.nickname.toLowerCase();
     await deleteDoc(doc(db, "users", uid));
@@ -2814,10 +2968,10 @@ async function deleteUserAccount(uid) {
     for (const d of [...asTarget.docs, ...asReporter.docs]) {
       await deleteDoc(d.ref).catch(() => {});
     }
-    toast("ইউজার মুছে ফেলা হয়েছে। Firebase Console → Authentication থেকে তার লগইন অ্যাকাউন্টটাও মুছে দাও, নাহলে নামটা আবার খোলা যাবে না।");
+    toast("User deleted. Also delete their login account in Firebase Console → Authentication, otherwise the name cannot be registered again.");
     renderAdmin();
   } catch (err) {
-    toast("মুছতে সমস্যা হয়েছে: " + (err.message || err.code || ""));
+    toast("Could not delete: " + (err.message || err.code || ""));
   }
 }
 
@@ -2835,24 +2989,24 @@ async function renderAdmin() {
   const onlineCount = state.adminUsers.filter(u => isOnline(u)).length;
   const rooms = state.rooms || [];
   $("adminStats").innerHTML = `
-    <div class="stat"><b>${state.adminUsers.length}</b>মোট ইউজার</div>
-    <div class="stat"><b>${onlineCount}</b>অনলাইন</div>
-    <div class="stat"><b>${rooms.length}</b>রুম</div>
-    <div class="stat"><b id="adminOpenReports">…</b>খোলা রিপোর্ট</div>`;
+    <div class="stat"><b>${state.adminUsers.length}</b>Total users</div>
+    <div class="stat"><b>${onlineCount}</b>Online</div>
+    <div class="stat"><b>${rooms.length}</b>Rooms</div>
+    <div class="stat"><b id="adminOpenReports">…</b>Open reports</div>`;
   renderAdminUserList();
   const roomList = $("adminRoomList");
   if (roomList) {
     roomList.innerHTML = rooms.map(r => {
       return `<li><span>${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
-        <span class="uinfo">${esc(r.category || "")} • ${r.builtin ? "বিল্ট-ইন রুম" : "ইউজারের রুম"}</span></span>
-        ${r.builtin ? "" : `<button class="mini-btn danger" data-del-room="${r.id}" style="margin-left:auto">মুছো</button>`}</li>`;
-    }).join("") || "<li>কোনো রুম নেই।</li>";
+        <span class="uinfo">${esc(r.category || "")} • ${r.builtin ? "Built-in room" : "User's room"}</span></span>
+        ${r.builtin ? "" : `<button class="mini-btn danger" data-del-room="${r.id}" style="margin-left:auto">Delete</button>`}</li>`;
+    }).join("") || "<li>No rooms.</li>";
     roomList.querySelectorAll("[data-del-room]").forEach(b => b.addEventListener("click", async () => {
-      if (!confirm("এই রুমটি মুছে ফেলবে? রুমের মেসেজগুলো থেকে যাবে।")) return;
+      if (!confirm("Delete this room? The room's messages will remain.")) return;
       try {
         await deleteDoc(doc(db, "rooms", b.dataset.delRoom));
-        toast("রুম মুছে ফেলা হয়েছে।"); renderAdmin();
-      } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+        toast("Room deleted."); renderAdmin();
+      } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
     }));
   }
   // Open reports (admin-only query; a failure shows only in this section).
@@ -2865,30 +3019,30 @@ async function renderAdmin() {
       const target = state.usersById[r.targetId];
       const reporter = state.usersById[r.reporterId];
       return `<li><span>🚩 <b>${esc(target?.nickname || "?")}</b> — ${esc(r.reason)}
-        <span class="uinfo">রিপোর্ট করেছে: ${esc(reporter?.nickname || "?")} • ${fmtDate(r.createdAt)}</span></span>
+        <span class="uinfo">Reported by: ${esc(reporter?.nickname || "?")} • ${fmtDate(r.createdAt)}</span></span>
         <span style="margin-left:auto; display:flex; gap:4px">
-          <button class="mini-btn" data-resolve="${r.id}">সমাধান</button>
-          <button class="mini-btn danger" data-del-report="${r.id}">মুছো</button>
+          <button class="mini-btn" data-resolve="${r.id}">Resolve</button>
+          <button class="mini-btn danger" data-del-report="${r.id}">Delete</button>
         </span></li>`;
-    }).join("") || "<li>কোনো খোলা রিপোর্ট নেই।</li>";
+    }).join("") || "<li>No open reports.</li>";
     $("reportList").querySelectorAll("[data-resolve]").forEach(b => b.addEventListener("click", async () => {
       try {
         await updateDoc(doc(db, "reports", b.dataset.resolve), { status: "resolved" });
-        toast("রিপোর্ট সমাধান হয়েছে।"); renderAdmin();
-      } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+        toast("Report resolved."); renderAdmin();
+      } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
     }));
     $("reportList").querySelectorAll("[data-del-report]").forEach(b => b.addEventListener("click", async () => {
-      if (!confirm("এই রিপোর্টটি মুছে ফেলবে?")) return;
+      if (!confirm("Delete this report?")) return;
       try {
         await deleteDoc(doc(db, "reports", b.dataset.delReport));
-        toast("রিপোর্ট মুছে ফেলা হয়েছে।"); renderAdmin();
-      } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+        toast("Report deleted."); renderAdmin();
+      } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
     }));
   } catch (err) {
     console.error("reports load:", err);
     const openEl = $("adminOpenReports");
     if (openEl) openEl.textContent = "?";
-    $("reportList").innerHTML = "<li>রিপোর্ট লোড হয়নি।</li>";
+    $("reportList").innerHTML = "<li>Reports could not be loaded.</li>";
   }
   // Recent announcements (same independent loading).
   try {
@@ -2898,20 +3052,20 @@ async function renderAdmin() {
       annList.innerHTML = annSnap.docs.map(d => {
         const a = { id: d.id, ...d.data() };
         return `<li><span>📢 ${esc(a.text)} <span class="uinfo">${fmtDate(a.createdAt)}</span></span>
-          <button class="mini-btn danger" data-del-ann="${a.id}" style="margin-left:auto">মুছো</button></li>`;
-      }).join("") || "<li>কোনো ঘোষণা নেই।</li>";
+          <button class="mini-btn danger" data-del-ann="${a.id}" style="margin-left:auto">Delete</button></li>`;
+      }).join("") || "<li>No announcements.</li>";
       annList.querySelectorAll("[data-del-ann]").forEach(b => b.addEventListener("click", async () => {
-        if (!confirm("এই ঘোষণাটি মুছে ফেলবে?")) return;
+        if (!confirm("Delete this announcement?")) return;
         try {
           await deleteDoc(doc(db, "announcements", b.dataset.delAnn));
-          toast("ঘোষণা মুছে ফেলা হয়েছে।"); renderAdmin();
-        } catch (err) { toast("হয়নি: " + (err.message || err.code || "")); }
+          toast("Announcement deleted."); renderAdmin();
+        } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
       }));
     }
   } catch (err) {
     console.error("announcements load:", err);
     const annList = $("adminAnnounceList");
-    if (annList) annList.innerHTML = "<li>ঘোষণা লোড হয়নি।</li>";
+    if (annList) annList.innerHTML = "<li>Announcements could not be loaded.</li>";
   }
 }
 
@@ -2968,7 +3122,7 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   // Guests keep the public views (community/rooms/search/leaderboard/help);
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
-  if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("শুধু অ্যাডমিনের জন্য।");
+  if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("Admins only.");
   // On phones the panel is a drawer: tapping the open view's button again closes it.
   if (window.innerWidth <= 900 && btn.classList.contains("active") && !$("panel").hasAttribute("hidden-panel")) {
     hidePanel();
