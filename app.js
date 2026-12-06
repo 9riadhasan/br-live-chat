@@ -15,7 +15,8 @@ import {
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc,
   deleteDoc, addDoc, query, where, orderBy, limit, onSnapshot,
-  serverTimestamp, runTransaction, increment, Timestamp
+  serverTimestamp, runTransaction, increment, Timestamp,
+  getCountFromServer, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
   getStorage, ref, uploadBytes, getDownloadURL
@@ -39,15 +40,13 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
 
-/* ---------- Built-in public rooms (seeded once, in Firestore) ---------- */
-const BUILTIN_ROOMS = [
-  { id: "lobby",       name: "Lobby",       nameBn: "Lobby",        category: "Adda",       desc: "Everyone gathers here", locked: false, builtin: true },
-  { id: "adda",        name: "Adda",        nameBn: "Adda",         category: "Adda",       desc: "Hang out with friends", locked: false, builtin: true },
-  { id: "bangladesh",  name: "Bangladesh",  nameBn: "Bangladesh",   category: "Bangladesh", desc: "Chat of Bangladesh",    locked: false, builtin: true },
-  { id: "find-friends",name: "Find Friends",nameBn: "Find Friends", category: "Find Friends", desc: "Find new friends",    locked: false, builtin: true },
-  { id: "music",       name: "Music",      nameBn: "Music",        category: "Music",      desc: "Music and melody hangout", locked: false, builtin: true },
-  { id: "sports",      name: "Sports",     nameBn: "Sports",       category: "Sports",     desc: "Talk about sports",     locked: false, builtin: true }
-];
+/* ---------- v48: the six built-in rooms are GONE ----------
+   Riad: delete all existing rooms; only ONE room remains — the
+   "Community room" (doc id "community", Room ID 1, owner
+   Administrator). The old BUILTIN_ROOMS seed is removed so a login
+   can never re-create the deleted rooms. The migration itself
+   (delete rooms + create the Community room) runs in the v48 live
+   test, after push approval — NOT here. */
 /* ---------- AVACS smileys (v25) ----------
    SMILEYS comes from smileys.js (classic script loaded before this
    module): 47 redrawn classic smileys in picker grid order, each
@@ -75,8 +74,13 @@ const state = {
   profile: null,         // users/{uid} doc
   usersById: {},         // uid -> profile (cache)
   rooms: [],             // room docs
+  roomsLoaded: false,    // v48: the rooms snapshot has fired at least once
   currentRoom: null,     // room doc
-  currentRoomId: "lobby",
+  currentRoomId: null,   // v48: set by joinDefaultRoom (Community room, else lowest roomId)
+  roomsSelectedId: null, // v48: room selected in the Chat rooms panel / list popups
+  roomList: null,        // v48: { kind, title, rooms, page } for the room list popup
+  roomMore: null,        // v48: { roomId, action } for the More actions popup
+  aboutRoomId: null,     // v48: room whose About popup is open
   lastRoomId: null,      // to print the classic "moved to room" line
   unsubMessages: null,
   unsubRoomUsers: null,
@@ -126,6 +130,7 @@ function fmtDate(ts) {
    caller can leave that part out instead of printing garbage. */
 function tsToDate(ts) {
   let d = null;
+  if (!ts) return null; // v48: missing timestamp (e.g. a user doc without lastSeen) — the caller's fallback applies instead of throwing
   if (typeof ts.toDate === "function") d = ts.toDate();
   else if (ts instanceof Date) d = ts;
   else if (typeof ts === "number") d = new Date(ts);
@@ -359,6 +364,7 @@ function showView(name) {
   if (name === "leaderboard") renderLeaderboard();
   if (name === "messages") renderDmList();
   if (name === "profile") renderProfilePanel();
+  if (name === "rooms") renderRoomsPanel(); // v48: the Chat rooms panel re-renders its live values on open
   if (name === "settings") renderSettingsTable(); // v45: the Settings table re-renders its live values on open
 }
 
@@ -775,20 +781,22 @@ async function enterApp() {
   $("msgInput").readOnly = false;
   $("msgInput").placeholder = "";
   setOnline(true);
-  await seedBuiltinRooms();
   subscribeLive();
   subscribeDmBadge(); // re-attached on every login + badge computed at once
   subscribeFriendRequests();
-  await joinRoom(state.currentRoomId, true);
+  await joinDefaultRoom(true);
   // v25: AVACS posts "Riad [joined room]" when you enter the app.
-  try {
-    await addDoc(collection(db, "messages"), {
-      roomId: state.currentRoomId, type: "system", senderId: state.user.uid,
-      roomPublic: !state.currentRoom.locked,
-      text: `${state.profile.nickname} [joined room]`,
-      createdAt: serverTimestamp()
-    });
-  } catch (_) { /* the join line is best-effort */ }
+  // No room (empty state) → no join line.
+  if (state.currentRoom) {
+    try {
+      await addDoc(collection(db, "messages"), {
+        roomId: state.currentRoomId, type: "system", senderId: state.user.uid,
+        roomPublic: !state.currentRoom.locked,
+        text: `${state.profile.nickname} [joined room]`,
+        createdAt: serverTimestamp()
+      });
+    } catch (_) { /* the join line is best-effort */ }
+  }
   showView("community");
   // On phones the panel is a drawer over the chat — start with the chat
   // visible; the user opens panels from the toolbar when needed.
@@ -814,7 +822,7 @@ async function enterGuestMode() {
   $("msgInput").readOnly = true;
   $("msgInput").placeholder = "";
   subscribeLive();
-  await joinRoom("lobby", true);
+  await joinDefaultRoom(true);
   showView("community");
   if (window.innerWidth <= 900) hidePanel();
   openAuthOverlay();
@@ -1147,7 +1155,7 @@ $("settingsTableClose").addEventListener("click", hidePanel);
    the dialog and stays logged in. */
 function openLogoutConfirm() { openModal("logoutConfirmModal"); }
 $("logoutConfirmYes").addEventListener("click", async () => {
-  closeTopModal(); setOnline(false); await signOut(auth);
+  closeTopModal(); setOnline(false); clearCurrentRoom(); await signOut(auth);
 });
 $("logoutConfirmNo").addEventListener("click", closeTopModal);
 
@@ -1244,18 +1252,9 @@ async function pmAllows(peer) {
 /* ============================================================
    ROOMS
    ============================================================ */
-async function seedBuiltinRooms() {
-  for (const r of BUILTIN_ROOMS) {
-    const refDoc = doc(db, "rooms", r.id);
-    const snap = await getDoc(refDoc);
-    if (!snap.exists()) {
-      await setDoc(refDoc, { ...r, ownerId: "system", createdAt: serverTimestamp(), memberCount: 0 });
-    }
-  }
-}
-
 function subscribeRooms() {
   onSnapshot(query(collection(db, "rooms"), orderBy("createdAt")), (snap) => {
+    state.roomsLoaded = true; // v48: joinDefaultRoom waits for this, not for a room count
     state.rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderRoomLists();
   }, (err) => {
@@ -1274,10 +1273,12 @@ function renderRoomLists() {
       ${r.locked ? "🔒" : "🏠"} ${esc(r.nameBn || r.name)}
       <span class="count">${r.memberCount || 0}</span>
     </li>`).join("");
-  $("allRoomsList").innerHTML = visible.map(r => `
-    <li data-room="${r.id}">${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
-      <span class="uinfo">${esc(r.category || "")} — ${esc(r.desc || "")}</span></li>`).join("");
-  document.querySelectorAll("[data-room]").forEach(el => {
+  // v48: the rooms PANEL is rendered by renderRoomsPanel() (AVACS
+  // layout) — the old #allRoomsList plain list is gone.
+  renderRoomsPanel();
+  // Sidebar rows join the room directly (quick join); the panel's own
+  // rows are bound by renderRoomsPanel (they open the About popup).
+  $("roomList").querySelectorAll("[data-room]").forEach(el => {
     el.addEventListener("click", () => tryJoinRoom(el.dataset.room));
   });
 }
@@ -1369,6 +1370,12 @@ async function joinRoom(roomId, initial = false) {
   const prevId = state.lastRoomId;
   state.currentRoomId = roomId;
   state.currentRoom = room;
+  // v48: track which room I am in (powers "Who in the room" + the
+  // M/F counts in the rooms panel). One write per join; guests have
+  // no profile doc, so they are not tracked (and not counted).
+  if (state.user && !state.guest) {
+    updateDoc(doc(db, "users", state.user.uid), { currentRoom: roomId }).catch(() => {});
+  }
   // v27: no room header row any more (AVACS has none) — the room is
   // named by the "[moved to room ...]" system lines and the rooms panel.
   renderRoomLists();
@@ -1610,16 +1617,371 @@ $("createRoomForm").addEventListener("submit", async (e) => {
   if (requireLogin()) return;
   const name = $("newRoomName").value.trim();
   const locked = $("newRoomLocked").checked;
-  const room = {
-    name, nameBn: name,
-    category: $("newRoomCategory").value, desc: $("newRoomDesc").value.trim(),
-    locked, builtin: false, ownerId: state.user.uid,
-    passwordHash: locked ? await sha256($("newRoomPw").value) : null,
-    createdAt: serverTimestamp(), memberCount: 0
+  try {
+    // v48: Room IDs are sequential numbers in creation order — the
+    // next ID comes from meta/counters.roomCount (the HIGHEST
+    // ASSIGNED roomId, NOT a room count — same principle as the
+    // userCount BR-ID counter; the transaction serialises creators).
+    // No rules change: meta/counters is writable by any signed-in
+    // user, and rooms create only requires ownerId == my uid.
+    const roomId = await runTransaction(db, async (tx) => {
+      const ref = doc(db, "meta", "counters");
+      const snap = await tx.get(ref);
+      const next = ((snap.exists() && typeof snap.data().roomCount === "number") ? snap.data().roomCount : 0) + 1;
+      tx.set(ref, { roomCount: next }, { merge: true });
+      return next;
+    });
+    const room = {
+      name, nameBn: name,
+      category: $("newRoomCategory").value, desc: $("newRoomDesc").value.trim(),
+      locked, builtin: false, ownerId: state.user.uid, creatorId: state.user.uid,
+      moderators: [], language: "English", type: locked ? "Private" : "Public",
+      roomId,
+      passwordHash: locked ? await sha256($("newRoomPw").value) : null,
+      createdAt: serverTimestamp(), memberCount: 0
+    };
+    const refDoc = await addDoc(collection(db, "rooms"), room);
+    closeModals(); toast("Room created!");
+    await joinRoom(refDoc.id);
+  } catch (err) {
+    toast("Room could not be created: " + (err.code || err.message));
+  }
+});
+
+/* ============================================================
+   v48 — AVACS CHAT ROOMS PANEL (measured from Riad's video 9, ~30s):
+   "Chat rooms" panel — 3 top rooms, Favourites rooms (Where I am
+   owner / Where I am moderator / Which I created + my favourited
+   rooms), Public, Private (top 7 inline), Find by Room ID + Enter,
+   Enter in room / Menu pills. Tapping a room opens the About room
+   popup; More opens More actions; Find queries by numeric Room ID.
+   Room IDs are sequential numbers in creation order (meta/counters
+   .roomCount = the HIGHEST ASSIGNED roomId, same principle as the
+   userCount BR-ID counter). The default room is the "Community room"
+   (doc id "community", Room ID 1, owner Administrator); fallback is
+   the lowest roomId; no rooms at all shows an empty state (never
+   auto-creates). OMITTED (no such systems yet): Vote! / Votes
+   statistics, List of moderators, In "Read only" mode, Room bot —
+   they come with the Rating/moderator systems. No country grouping
+   (Riad: not needed).
+   The room-list counts "M/F" are MALE/FEMALE currently in the room
+   (the only reading fitting the video's "1/2" and "37/23", and the
+   About popup confirms AVACS tracks Male/Female now per room).
+   Counts cover SIGNED-IN users only: guests have no profile doc, so
+   they cannot be tracked (and are not counted).
+   ============================================================ */
+const ROOM_PAGE_SIZE = 20;
+const LOCK_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`;
+
+function visibleRooms() { return state.rooms.filter(r => !(state.guest && r.locked)); }
+function roomDisplayName(r) { return r.nameBn || r.name; }
+function roomTypeLabel(r) { return r.locked ? "Private" : "Public"; }
+/* Online users currently in the room (users doc currentRoom, written
+   on every joinRoom). Gender "" / "other" counts in neither half —
+   same as the header M/F capsule. */
+function roomOccupants(roomId) {
+  const occ = Object.values(state.usersById).filter(u => u.currentRoom === roomId && isOnline(u));
+  return {
+    male: occ.filter(u => u.gender === "male").length,
+    female: occ.filter(u => u.gender === "female").length,
+    users: occ
   };
-  const refDoc = await addDoc(collection(db, "rooms"), room);
-  closeModals(); toast("Room created!");
-  await joinRoom(refDoc.id);
+}
+function roomMF(roomId) { const o = roomOccupants(roomId); return `${o.male}/${o.female}`; }
+function roomOccupantCount(roomId) { const o = roomOccupants(roomId); return o.male + o.female; }
+/* Most occupants first; ties go to the lowest Room ID (rooms without
+   a numeric ID — pre-migration — sort last). */
+function byOccupantsDesc(a, b) {
+  const d = roomOccupantCount(b.id) - roomOccupantCount(a.id);
+  if (d) return d;
+  return (a.roomId ?? Infinity) - (b.roomId ?? Infinity);
+}
+function isFavRoom(roomId) {
+  const f = myDoc()?.favRooms;
+  return Array.isArray(f) && f.includes(roomId);
+}
+function selectedRoom() {
+  return state.roomsSelectedId ? state.rooms.find(r => r.id === state.roomsSelectedId) || null : null;
+}
+
+/* ---------- Default room ---------- */
+function defaultRoomId() {
+  if (!state.rooms.length) return null;
+  const community = state.rooms.find(r => r.id === "community");
+  if (community) return community.id;
+  const withId = state.rooms.filter(r => typeof r.roomId === "number").sort((a, b) => a.roomId - b.roomId);
+  if (withId.length) return withId[0].id;
+  return state.rooms[0].id; // rooms exist but none has a numeric ID yet (pre-migration) — take the oldest
+}
+async function joinDefaultRoom(initial = true) {
+  for (let i = 0; i < 20 && !state.roomsLoaded; i++) await new Promise(r => setTimeout(r, 250));
+  const id = defaultRoomId();
+  if (!id) {
+    state.currentRoom = null; state.currentRoomId = null;
+    renderEmptyRoomState();
+    return;
+  }
+  await joinRoom(id, initial);
+}
+function renderEmptyRoomState() {
+  if (state.unsubMessages) { state.unsubMessages(); state.unsubMessages = null; }
+  $("chatLog").innerHTML = `<div class="empty-room">No rooms yet. Open Chat rooms to create the first room.</div>`;
+  updateTopStrip();
+}
+/* Best-effort: clear my currentRoom on logout so "Who in the room"
+   never shows a user who left. (The display also filters by
+   isOnline, so a stale value alone can never show an offline user.) */
+function clearCurrentRoom() {
+  if (!state.user) return;
+  updateDoc(doc(db, "users", state.user.uid), { currentRoom: null }).catch(() => {});
+}
+
+/* ---------- The Chat rooms panel ---------- */
+let roomsPanelSig = "";
+function roomsPanelSignature() {
+  const me = myDoc();
+  const fav = (me?.favRooms || []).join(",");
+  return visibleRooms().map(r => `${r.id}:${roomMF(r.id)}:${isFavRoom(r.id)}:${state.roomsSelectedId === r.id}`).join("|")
+    + "#" + fav + "#" + (state.guest ? "guest" : "user");
+}
+function roomRowHtml(r) {
+  const sel = state.roomsSelectedId === r.id ? " selected" : "";
+  return `<button type="button" class="rooms-row${sel}" data-room="${r.id}">
+    <span class="rooms-name">${r.locked ? LOCK_SVG : ""}${esc(roomDisplayName(r))}</span>
+    <span class="rooms-count">${roomMF(r.id)}</span></button>`;
+}
+function roomsSecHead(label, action) {
+  if (action) return `<div class="rooms-sec-head tappable" data-sechead="${action}"><span>${esc(label)}</span><span></span></div>`;
+  return `<div class="rooms-sec-head"><span>${esc(label)}</span><span></span></div>`;
+}
+function renderRoomsPanel() {
+  const body = $("roomsPanelBody");
+  if (!body) return;
+  const sig = roomsPanelSignature();
+  if (sig === roomsPanelSig) return; // unchanged — keep the panel's scroll + selection
+  roomsPanelSig = sig;
+  const top = [...visibleRooms()].sort(byOccupantsDesc).slice(0, 3);
+  const favs = visibleRooms().filter(r => isFavRoom(r.id));
+  const privates = visibleRooms().filter(r => r.locked).sort(byOccupantsDesc).slice(0, 7);
+  body.innerHTML = `
+    ${top.map(roomRowHtml).join("")}
+    ${roomsSecHead("Favourites rooms")}
+    <button type="button" class="rooms-row" data-filter="owner"><span class="rooms-name">Where I am owner</span><span class="rooms-count"></span></button>
+    <button type="button" class="rooms-row" data-filter="moderator"><span class="rooms-name">Where I am moderator</span><span class="rooms-count"></span></button>
+    <button type="button" class="rooms-row" data-filter="created"><span class="rooms-name">Which I created</span><span class="rooms-count"></span></button>
+    ${favs.map(roomRowHtml).join("")}
+    ${roomsSecHead("Public", "public")}
+    ${state.guest ? "" : `${roomsSecHead("Private", "private")}
+    ${privates.map(roomRowHtml).join("")}`}
+    <button type="button" class="rooms-row" data-action="find"><span class="rooms-name">Find by Room ID</span><span class="rooms-count"></span></button>`;
+  body.querySelectorAll("[data-room]").forEach(el => el.addEventListener("click", () => {
+    const room = state.rooms.find(r => r.id === el.dataset.room);
+    if (!room) return;
+    state.roomsSelectedId = room.id;
+    renderRoomsPanel(); // refresh the highlight, then open About
+    openAboutRoom(room);
+  }));
+  body.querySelectorAll("[data-filter]").forEach(el => el.addEventListener("click", () => {
+    if (requireLogin()) return;
+    openRoomList(el.dataset.filter);
+  }));
+  body.querySelectorAll("[data-sechead]").forEach(el => el.addEventListener("click", () => openRoomList(el.dataset.sechead)));
+  const findBtn = body.querySelector("[data-action='find']");
+  if (findBtn) findBtn.addEventListener("click", openRoomIdDialog);
+}
+
+/* ---------- Room list popup (Favourites / Public / Private) ---------- */
+function openRoomList(kind) {
+  const me = state.user ? state.user.uid : null;
+  let rooms = [], title = "";
+  if (kind === "owner") { rooms = visibleRooms().filter(r => r.ownerId === me); title = "Favourites rooms"; }
+  else if (kind === "moderator") { rooms = visibleRooms().filter(r => (r.moderators || []).includes(me)); title = "Favourites rooms"; }
+  else if (kind === "created") { rooms = visibleRooms().filter(r => r.creatorId === me); title = "Favourites rooms"; }
+  else if (kind === "public") { rooms = visibleRooms().filter(r => !r.locked).sort(byOccupantsDesc); title = "Public rooms"; }
+  else if (kind === "private") { rooms = visibleRooms().filter(r => r.locked).sort(byOccupantsDesc); title = "Private rooms"; }
+  state.roomList = { kind, title, rooms, page: 0 };
+  renderRoomListModal();
+  openModal("roomListModal");
+}
+function renderRoomListModal() {
+  const L = state.roomList;
+  if (!L) return;
+  const pageCount = Math.max(1, Math.ceil(L.rooms.length / ROOM_PAGE_SIZE));
+  if (L.page >= pageCount) L.page = pageCount - 1;
+  $("roomListTitle").textContent = `${L.title}, page ${L.page + 1}`;
+  const page = L.rooms.slice(L.page * ROOM_PAGE_SIZE, (L.page + 1) * ROOM_PAGE_SIZE);
+  $("roomListRows").innerHTML = page.map(r => `
+    <li data-room="${r.id}" class="${state.roomsSelectedId === r.id ? "selected" : ""}">
+      <span class="sr-nick">${r.locked ? LOCK_SVG : ""}${esc(roomDisplayName(r))}</span>
+      <span class="sr-age">${roomMF(r.id)}</span>
+      <span class="sr-city">${esc(r.language || "English")}</span></li>`).join("")
+    || "<li>No rooms here.</li>";
+  $("roomListRows").querySelectorAll("li[data-room]").forEach(el => el.addEventListener("click", () => {
+    const room = state.rooms.find(x => x.id === el.dataset.room);
+    if (!room) return;
+    state.roomsSelectedId = room.id;
+    renderRoomListModal(); // refresh the highlight
+    openAboutRoom(room, { stack: true });
+  }));
+  $("roomListPrevBtn").disabled = L.page <= 0; // v48: pager has Prev too (was Next-only — no way back a page)
+  $("roomListNextBtn").disabled = L.page >= pageCount - 1;
+}
+
+/* ---------- About room popup ---------- */
+async function openAboutRoom(room, opts = {}) {
+  state.aboutRoomId = room.id;
+  const owner = state.usersById[room.ownerId];
+  const creator = state.usersById[room.creatorId || room.ownerId];
+  const occ = roomOccupants(room.id);
+  const rows = [
+    ["Name", esc(roomDisplayName(room))],
+    ["Room ID", room.roomId != null ? String(room.roomId) : "—"],
+    ["Type", roomTypeLabel(room)],
+    ["Male/Female now", `${occ.male}/${occ.female}`],
+    ["Language", esc(room.language || "English")],
+    ["Creator", esc(creator?.nickname || "—")],
+    ["Owner", esc(owner?.nickname || "—")],
+    ["Date of creation", fmtDate(room.createdAt) || "—"],
+    ["Messages", "…"]
+  ];
+  $("roomAboutTable").innerHTML = rows.map(([label, value]) => `
+    <div class="profile-row static"><span class="sf-label">${esc(label)}</span><span class="sf-value">${value}</span></div>`).join("");
+  openModal("roomAboutModal", opts);
+  // Message count (aggregate — no per-message read).
+  try {
+    const snap = await getCountFromServer(query(collection(db, "messages"), where("roomId", "==", room.id)));
+    if (state.aboutRoomId !== room.id) return; // another room's About opened meanwhile
+    const valueEls = $("roomAboutTable").querySelectorAll(".sf-value");
+    const last = valueEls[valueEls.length - 1];
+    if (last) last.textContent = String(snap.data().count);
+  } catch (_) {
+    if (state.aboutRoomId !== room.id) return;
+    const valueEls = $("roomAboutTable").querySelectorAll(".sf-value");
+    const last = valueEls[valueEls.length - 1];
+    if (last) last.textContent = "—";
+  }
+}
+$("roomAboutMoreBtn").addEventListener("click", () => {
+  const room = state.rooms.find(r => r.id === state.aboutRoomId);
+  if (!room) return;
+  openMoreActions(room, { stack: true });
+});
+
+/* ---------- More actions popup ---------- */
+function openMoreActions(room, opts = {}) {
+  state.roomMore = { roomId: room.id, action: "move" };
+  renderMoreActions(room);
+  openModal("roomMoreModal", opts);
+}
+function renderMoreActions(room) {
+  const fav = isFavRoom(room.id);
+  const actions = [
+    { id: "move", label: "Move to this room" },
+    { id: "fav", label: fav ? "Remove from favourites" : "Add to favourites rooms list" },
+    { id: "owner", label: "About/Contact owner" },
+    { id: "who", label: "Who in the room" }
+  ];
+  $("roomMoreOptions").innerHTML = actions.map(a => `
+    <button type="button" class="search-opt ${state.roomMore.action === a.id ? "selected" : ""}" data-act="${a.id}">${esc(a.label)}</button>`).join("");
+  $("roomMoreOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+    state.roomMore.action = b.dataset.act;
+    renderMoreActions(room);
+  }));
+}
+async function toggleFavRoom(room) {
+  if (requireLogin()) return;
+  const fav = isFavRoom(room.id);
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), {
+      favRooms: fav ? arrayRemove(room.id) : arrayUnion(room.id)
+    });
+    mergeOwnProfile({ favRooms: fav
+      ? (myDoc().favRooms || []).filter(id => id !== room.id)
+      : [...(myDoc().favRooms || []), room.id] });
+    toast(fav ? "Removed from favourites." : "Added to favourites.");
+  } catch (err) {
+    toast("Could not be saved: " + friendlyAuthError(err));
+  }
+}
+$("roomMoreShowBtn").addEventListener("click", async () => {
+  const room = state.rooms.find(r => r.id === state.roomMore?.roomId);
+  if (!room) return;
+  const action = state.roomMore.action;
+  if (action === "move") { closeModals(); await tryJoinRoom(room.id); }
+  else if (action === "fav") { await toggleFavRoom(room); renderMoreActions(room); renderRoomsPanel(); }
+  else if (action === "owner") {
+    if (!state.usersById[room.ownerId]) { toast("The owner has no profile."); return; }
+    closeModals(); openProfile(room.ownerId);
+  }
+  else if (action === "who") { openWhoInRoom(room); }
+});
+
+/* ---------- Who in the room ---------- */
+function openWhoInRoom(room) {
+  const occ = roomOccupants(room.id).users;
+  $("roomWhoList").innerHTML = occ.map(userRow).join("") || "<li>No one is in this room.</li>";
+  bindUserRows($("roomWhoList"));
+  openModal("roomWhoModal", { stack: true });
+}
+
+/* ---------- Find by Room ID ---------- */
+function openRoomIdDialog() {
+  $("roomIdInput").value = "";
+  openModal("roomIdModal");
+  setTimeout(() => $("roomIdInput").focus(), 50);
+}
+$("roomIdFindBtn").addEventListener("click", async () => {
+  const raw = $("roomIdInput").value.trim();
+  if (!/^\d+$/.test(raw)) { toast("Enter a valid Room ID."); return; }
+  const n = parseInt(raw, 10);
+  closeTopModal();
+  try {
+    const snap = await getDocs(query(collection(db, "rooms"), where("roomId", "==", n)));
+    if (snap.empty) { toast("Room not found."); return; }
+    const d = snap.docs[0];
+    const room = { id: d.id, ...d.data() };
+    state.roomsSelectedId = room.id;
+    renderRoomsPanel();
+    openAboutRoom(room);
+  } catch (err) {
+    toast("Room could not be found: " + (err.code || err.message));
+  }
+});
+$("roomIdCancelBtn").addEventListener("click", closeTopModal);
+$("roomIdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("roomIdFindBtn").click(); });
+
+/* ---------- Rooms panel + list popup pills ---------- */
+$("roomsPanelClose").addEventListener("click", hidePanel);
+$("roomsCreateBtn").addEventListener("click", () => { if (requireLogin()) return; openModal("roomModal"); });
+$("roomsEnterBtn").addEventListener("click", () => {
+  const r = selectedRoom();
+  if (!r) return toast("Choose a room first.");
+  tryJoinRoom(r.id);
+});
+$("roomsMenuBtn").addEventListener("click", () => {
+  const r = selectedRoom();
+  if (!r) return toast("Choose a room first.");
+  openMoreActions(r);
+});
+$("roomListEnterBtn").addEventListener("click", () => {
+  const r = selectedRoom();
+  if (!r) return toast("Choose a room first.");
+  closeModals(); tryJoinRoom(r.id);
+});
+$("roomListMenuBtn").addEventListener("click", () => {
+  const r = selectedRoom();
+  if (!r) return toast("Choose a room first.");
+  openMoreActions(r, { stack: true });
+});
+$("roomListPrevBtn").addEventListener("click", () => {
+  if (!state.roomList) return;
+  state.roomList.page = Math.max(0, state.roomList.page - 1);
+  renderRoomListModal();
+});
+$("roomListNextBtn").addEventListener("click", () => {
+  if (!state.roomList) return;
+  state.roomList.page++;
+  renderRoomListModal();
 });
 
 /* ---------- Room members ---------- */
@@ -1646,12 +2008,14 @@ function subscribeUsers() {
       state.usersById[d.id] = { uid: d.id, ...data };
     });
     renderUserLists();
+    renderRoomsPanel(); // v48: the M/F counts follow the users snapshot live
     // Live ban enforcement: if an admin banned me while I am online,
     // sign out at once instead of waiting for the next login.
     const me = state.user && state.usersById[state.user.uid];
     if (me && me.banned && state.profile && !state.profile.banned) {
       state.profile = me;
       toast("This account has been banned.");
+      clearCurrentRoom();
       signOut(auth).catch(() => {});
     }
   }, (err) => {
@@ -3100,7 +3464,7 @@ async function renderAdmin() {
   if (roomList) {
     roomList.innerHTML = rooms.map(r => {
       return `<li><span>${r.locked ? "🔒" : "🏠"} <b>${esc(r.nameBn || r.name)}</b>
-        <span class="uinfo">${esc(r.category || "")} • ${r.builtin ? "Built-in room" : "User's room"}</span></span>
+        <span class="uinfo">${esc(r.category || "")} • Room ID ${r.roomId ?? "—"} • ${r.builtin ? "Built-in room" : "User's room"}</span></span>
         ${r.builtin ? "" : `<button class="mini-btn danger" data-del-room="${r.id}" style="margin-left:auto">Delete</button>`}</li>`;
     }).join("") || "<li>No rooms.</li>";
     roomList.querySelectorAll("[data-del-room]").forEach(b => b.addEventListener("click", async () => {
