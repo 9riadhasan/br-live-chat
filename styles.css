@@ -1030,7 +1030,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .search-form-row .sf-value {
   background: #fffde7; padding: 10px 12px; font-weight: 600; font-size: 14px; color: #222;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
 }
 .search-form-row.selected .sf-label, .search-form-row.selected .sf-value {
   background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
@@ -1132,4 +1132,176 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   flex: none; width: 33%;
   background: linear-gradient(#b6b6b6 0%, #929292 50%, #767676 100%);
   border: 1px solid #444;
+}
+
+/* ============================================================
+   v38 — AVACS own-profile table + editors (measured from Riad's
+   video 6, 143 frames at 1fps — frame-by-frame comparison done
+   2026-12-06).
+   The Profile panel gains the AVACS two-column table: lavender
+   "Profile" header (pencil + X), rows with a grey label (left) and
+   a pale-yellow value (right, CENTRED like AVACS); the tapped row
+   turns blue. Editors: black field dialogs (nick / password / city
+   / e-mail / personal text), "Your gender" (I am male / I am
+   female / Apply), the avatar picker (a vertical LIST, one avatar
+   per row, Remove avatar first — NOT a grid), the RGB nick-colour
+   picker (THREE VERTICAL sliders + tall preview column), the
+   Personal sub-table (zodiac + chinese signs derived from the
+   birthday), and the letter-group country picker (two steps:
+   narrow "Choose first letter" list, then the country list with
+   Choose + Next, 16 per page). NO Photo row (no upload — the
+   Avatar picker replaces it; Storage/Blaze declined), NO
+   Photoalbums / Record type / Friends count / Family status /
+   Brothers-Sisters rows (Riad: skip). No bottom "Change" pill —
+   each editor saves on Apply.
+   ============================================================ */
+/* Profile table in the Profile panel. */
+.profile-table-wrap {
+  margin: 14px 0 6px; border: 1px solid #d5d5d5; border-radius: 12px;
+  overflow: hidden; background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+}
+.profile-table-head {
+  display: flex; align-items: center; gap: 8px;
+  background: linear-gradient(#d4d5fe 0%, #a9a8f5 55%, #8f89c5 100%);
+  color: #fff; font-size: 18px; font-weight: 800;
+  padding: 10px 14px; text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+}
+.profile-table-head .ic { width: 18px; height: 18px; }
+.profile-table-close {
+  margin-left: auto; width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid #9a9a9a; flex: none;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e6e6e6 50%, #c2c2c2 100%);
+  color: #333; font-size: 14px; line-height: 1; cursor: pointer;
+  box-shadow: inset 0 2px 2px #fff, 0 2px 5px rgba(0, 0, 0, .35);
+}
+.profile-table-close:hover { filter: brightness(1.06); }
+.profile-table { display: flex; flex-direction: column; }
+.profile-row {
+  display: grid; grid-template-columns: 42% 58%;
+  padding: 0; background: none; border: none; border-bottom: 1px solid #e3e3e3;
+  cursor: pointer; text-align: left; font-size: 14px;
+}
+.profile-row:last-child { border-bottom: none; }
+.profile-row .sf-label {
+  background: #e9e9e9; padding: 10px 12px; font-weight: 700; color: #333;
+}
+.profile-row .sf-value {
+  background: #fffde7; padding: 10px 12px; font-weight: 600; color: #222;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0;
+}
+.profile-row .sf-value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-row:hover .sf-value { background: #fff9c4; }
+.profile-row.selected .sf-label, .profile-row.selected .sf-value {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+}
+/* A row whose value is only shown, never edited (zodiac / chinese
+   signs): no hover, default cursor. */
+.profile-row.static { cursor: default; }
+.profile-row.static:hover .sf-value { background: #fffde7; }
+/* Chosen avatar shown before a name, ~1.2em like the crown (v31). */
+.user-avatar { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0.16em; margin-right: 3px; flex: none; }
+.user-avatar svg { width: 100%; height: 100%; display: block; }
+/* Small colour dot in the Nick color row value. */
+.pt-color-dot {
+  width: 16px; height: 16px; border-radius: 50%; flex: none;
+  border: 1px solid rgba(0, 0, 0, .35); box-shadow: inset 0 1px 2px rgba(255, 255, 255, .5);
+}
+
+/* --- Avatar picker LIST (AVACS video 6: one avatar per row, icon +
+   name — not a grid). "Remove avatar" is the first row. --- */
+.avatar-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; }
+.avatar-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 7px 10px; background: none; border: none; border-bottom: 1px solid #eee;
+  font-size: 15px; font-weight: 700; color: #222; cursor: pointer; text-align: left;
+}
+.avatar-row:last-child { border-bottom: none; }
+.avatar-row:hover { background: #f0f0f0; }
+.avatar-row.selected {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+}
+.avatar-row-ic { width: 28px; height: 28px; flex: none; line-height: 0; }
+.avatar-row-ic svg { width: 100%; height: 100%; display: block; }
+.avatar-row.remove svg { width: 24px; height: 24px; flex: none; }
+
+/* --- "Your gender" rows (same row look as the search options) --- */
+.gender-options { display: flex; flex-direction: column; gap: 6px; }
+
+/* --- Nick colour picker: THREE VERTICAL sliders + tall preview
+   column (AVACS video 6). --- */
+.color-body { display: flex; gap: 22px; align-items: stretch; margin-bottom: 12px; }
+.color-sliders-v { display: flex; gap: 16px; }
+.color-slider-col {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 800; color: #333;
+}
+.color-slider-col input[type="range"] {
+  writing-mode: vertical-lr; direction: rtl;
+  width: 26px; height: 170px; padding: 0; cursor: pointer;
+  -webkit-appearance: none; appearance: none; background: transparent;
+}
+.color-slider-col input[type="range"]::-webkit-slider-runnable-track {
+  width: 10px; border-radius: 5px; border: 1px solid rgba(0, 0, 0, .3);
+}
+#colorR::-webkit-slider-runnable-track { background: linear-gradient(to top, #1a0000 0%, #ff0000 100%); }
+#colorG::-webkit-slider-runnable-track { background: linear-gradient(to top, #001a00 0%, #00c800 100%); }
+#colorB::-webkit-slider-runnable-track { background: linear-gradient(to top, #00001a 0%, #0000ff 100%); }
+.color-slider-col input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none;
+  width: 22px; height: 14px; border-radius: 4px;
+  background: linear-gradient(#ffffff 0%, #cfcfcf 100%);
+  border: 1px solid #888; box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+}
+.color-slider-col input[type="range"]::-moz-range-track { width: 10px; border-radius: 5px; }
+#colorR::-moz-range-track { background: linear-gradient(to top, #1a0000 0%, #ff0000 100%); }
+#colorG::-moz-range-track { background: linear-gradient(to top, #001a00 0%, #00c800 100%); }
+#colorB::-moz-range-track { background: linear-gradient(to top, #00001a 0%, #0000ff 100%); }
+.color-slider-col input[type="range"]::-moz-range-thumb {
+  width: 22px; height: 14px; border-radius: 4px;
+  background: linear-gradient(#ffffff 0%, #cfcfcf 100%);
+  border: 1px solid #888; box-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+}
+.color-slider-col output { font-weight: 700; color: #333; }
+.color-slider-letter { font-size: 14px; font-weight: 800; color: #333; }
+.color-preview-v { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-left: auto; }
+.color-swatch-v {
+  width: 64px; height: 170px; border-radius: 32px; flex: none;
+  border: 1px solid rgba(0, 0, 0, .25); background: #000;
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, .35), 0 2px 5px rgba(0, 0, 0, .2);
+}
+.color-preview-v .color-preview-hex { margin-left: 0; font-size: 13px; font-weight: 700; color: #666; }
+.color-hex-row { display: flex; gap: 8px; align-items: center; margin-bottom: 4px; }
+.color-hex-row label { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: #333; }
+.color-hex-row input { flex: 1; min-width: 0; text-transform: uppercase; }
+#colorModal .hang-actions .pill-btn { width: 30%; font-size: 13px; }
+
+/* --- Country picker --- */
+/* Step 1 ("Choose first letter") is a narrow popup with a vertical
+   list of group rows (AVACS video 6); rows reuse .search-opt. */
+.modal.narrow { max-width: 200px; }
+.country-groups { display: flex; flex-direction: column; gap: 6px; }
+.country-list {
+  list-style: none; max-height: 260px; overflow-y: auto;
+  border: 1px solid #e3e3e3; border-radius: 8px; margin-bottom: 4px;
+}
+.country-list li {
+  padding: 9px 12px; border-bottom: 1px solid #eee;
+  font-size: 14px; font-weight: 600; color: #222; cursor: pointer;
+}
+.country-list li:last-child { border-bottom: none; }
+.country-list li:hover { background: #f0f0f0; }
+.country-list li.selected {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+}
+
+/* --- Birthday dialog: the date input uses the black-dialog input look --- */
+.avacs-dialog input[type="date"] {
+  width: 100%; background: #fff; color: #111;
+  border: 2px solid #f5820d; border-radius: 6px;
+  padding: 12px; font-size: 16px; font-weight: 600;
+}
+.avacs-dialog input[type="date"]:focus {
+  border-color: #f5820d; box-shadow: 0 0 0 3px rgba(245, 130, 13, .3); outline: none;
 }
