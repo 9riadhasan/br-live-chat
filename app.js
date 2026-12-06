@@ -83,6 +83,7 @@ const state = {
   unsubDMs: null,
   dmPeer: null,          // profile of DM partner
   unsubDmLog: null,
+  dmChatIds: null,        // v46: ids of my private chats (from renderDmList) — a local existence check that never throws
   typingTimeout: null,
   pendingLockedRoom: null,
   lbPeriod: "week",
@@ -107,13 +108,15 @@ function fmtTime(ts) {
   if (!ts) return "";
   const d = tsToDate(ts);
   if (!d) return "";
-  return d.toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" });
+  // v46: English (the app is English since v43) — Latin numerals + AM/PM.
+  return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 }
 function fmtDate(ts) {
   if (!ts) return "";
   const d = tsToDate(ts);
   if (!d) return "";
-  return d.toLocaleDateString("bn-BD", { year: "numeric", month: "long", day: "numeric" });
+  // v46: English — e.g. "Dec 6, 2026" (was Bengali "bn-BD").
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 }
 /* Turn a Firestore Timestamp (or Date / epoch ms) into a Date, or null.
    Right after registration the profile still holds the serverTimestamp
@@ -129,7 +132,7 @@ function tsToDate(ts) {
   if (!d || isNaN(d.getTime())) return null;
   return d;
 }
-/* "ছেলে • Bangladesh • যোগ দিয়েছে ৪ ডিসেম্বর, ২০২৬ • মেসেজ: 3".
+/* "Male • Bangladesh • Joined Dec 6, 2026 • Messages: 3".
    Parts with no value are left out, so a pending join date never
    shows as "Invalid Date". */
 function profileMetaLine(p, unknownGender = "Gender not set") {
@@ -278,6 +281,45 @@ async function resolveLoginEmail(nickname) {
   const claim = await getDoc(doc(db, "usernames", String(nickname || "").trim().toLowerCase()));
   return resolveLoginEmailFromClaim(claim);
 }
+/* v46 (revised): login by Nickname OR User ID (brId). Returns the list
+   of sign-in candidates for the input, claim FIRST, brId SECOND.
+   - Non-digit input: only the claim (unchanged).
+   - All-digit input: the claim (nickname) if it exists AND the users
+     doc with brId == N if EXACTLY ONE document matches (0 or 2+
+     matches = no brId candidate — a duplicate brId written directly
+     via the API can never log into the wrong account).
+   The caller attempts sign-in with the typed password against each
+   candidate in order until one succeeds: the password itself
+   disambiguates a collision (a nickname that IS another user's UID
+   number), so both users log in with the same number + their own
+   password. A brId only changes HOW the Auth e-mail is found; the
+   password is still verified by Firebase Auth exactly as today, and
+   User IDs are already public (profiles, Community list). */
+async function resolveLoginTargets(input) {
+  const key = String(input || "").trim();
+  const targets = [];
+  const claim = await getDoc(doc(db, "usernames", key.toLowerCase()));
+  if (claim.exists()) {
+    const info = await resolveLoginEmailInfo(claim);
+    targets.push({ email: info.email, pendingEmail: info.pendingEmail, uid: claim.data().uid || null });
+  }
+  if (/^\d+$/.test(key)) {
+    const byId = await getDocs(query(collection(db, "users"), where("brId", "==", parseInt(key, 10))));
+    if (byId.docs.length === 1) {
+      const d = byId.docs[0];
+      // Same account via both paths (nickname "6" whose brId is also
+      // 6): one attempt is enough — skip the duplicate.
+      if (!targets.some(t => t.uid && t.uid === d.id)) {
+        let email = d.data().email || null;
+        // Safety net for a legacy doc with no e-mail field: the hidden
+        // internal address is derived from the nickname, not the ID.
+        if (!email && d.data().nickname) email = await internalEmailFor(d.data().nickname);
+        targets.push({ email, pendingEmail: d.data().pendingEmail || null, uid: d.id });
+      }
+    }
+  }
+  return targets;
+}
 /* A "real" e-mail is one the user added themself — anything that is
    not our hidden internal br_<hash>@brlive.chat address. */
 function isRealEmail(email) {
@@ -325,6 +367,10 @@ function showPanel() {
   $("panel").removeAttribute("hidden-panel");
 }
 $("panelClose").addEventListener("click", hidePanel);
+// v46: the Purse + Private Chat panels had no X (the shared #panelClose
+// is display:none on desktop; Profile/Settings have their own inner X).
+$("messagesClose").addEventListener("click", hidePanel);
+$("purseClose").addEventListener("click", hidePanel);
 
 /* v39: Escape closes the panel when no modal is open (the panel X was
    a dead button on desktop — see styles.css). With a modal open,
@@ -750,6 +796,10 @@ async function enterApp() {
 // from a previous signed-in session).
 async function enterGuestMode() {
   state.guest = true; state.user = null; state.profile = null;
+  // v46: stop the signed-in DM listeners — otherwise they die with
+  // permission-denied on sign-out and toast an error at a guest.
+  if (state.unsubDmLog) { state.unsubDmLog(); state.unsubDmLog = null; }
+  if (state.dmBadgeUnsub) { state.dmBadgeUnsub(); state.dmBadgeUnsub = null; }
   $("appView").hidden = false; $("meBox").hidden = true;
   $("adminToolBtn").hidden = true; $("announceBtn").hidden = true;
   $("purseAdminSection").hidden = true; // v45: no admin access for guests
@@ -804,11 +854,18 @@ $("connectForm").addEventListener("submit", async (e) => {
   const password = $("connectPassword").value;
   hideAuthMsg(); setAuthLoading("Connecting...");
   try {
-    if (!validNickname(nickname)) throw { code: "bad-name" };
+    // v46: a numeric input is a User ID (brId) — a nickname must still
+    // be 3–20 chars, but "1" is a valid ID.
+    if (!/^\d+$/.test(nickname) && !validNickname(nickname)) throw { code: "bad-name" };
     if (!password) throw { code: "auth/weak-password" };
     await setPersistence(auth, browserLocalPersistence);
-    const claim = await getDoc(doc(db, "usernames", nickname.toLowerCase()));
-    if (!claim.exists()) {
+    // v46 (revised): resolve ALL candidates — claim (nickname) first,
+    // then the brId doc — and try the typed password against each in
+    // order until one succeeds. The password disambiguates a collision
+    // (a nickname that IS another user's UID number): both users log
+    // in with the same number + their own password.
+    const targets = await resolveLoginTargets(nickname);
+    if (!targets.length) {
       // Not registered — ask before creating (classic AVACS behavior).
       state.pendingConnect = { nickname, password };
       setAuthLoading(null);
@@ -819,30 +876,43 @@ $("connectForm").addEventListener("submit", async (e) => {
     // v38: the Auth e-mail comes from the users doc (via the claim's
     // uid), not from hashing the nick — so a nick change or a real
     // e-mail keeps login working. Falls back to the claim's e-mail.
-    const loginInfo = await resolveLoginEmailInfo(claim);
-    const loginEmail = loginInfo.email;
-    if (!loginEmail) throw { code: "name-not-found" };
-    try {
-      await signInWithEmailAndPassword(auth, loginEmail, password);
-    } catch (err) {
-      // v40: the doc e-mail can be stale after a verified e-mail change
-      // (the sync never ran) — retry with the pending address, which is
-      // the new Auth e-mail once the link was clicked. On success, fix
-      // the doc so the next login works first try. A wrong password
-      // still fails both attempts and shows "Invalid password".
-      const pending = loginInfo.pendingEmail;
-      if (pending && isRealEmail(pending) && pending !== loginEmail
-          && err && (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found")) {
-        await signInWithEmailAndPassword(auth, pending, password);
-        const uid = claim.data().uid;
-        if (uid) {
+    let signedIn = false;
+    let lastErr = null;
+    for (const t of targets) {
+      const loginEmail = t.email;
+      if (!loginEmail) continue;
+      try {
+        await signInWithEmailAndPassword(auth, loginEmail, password);
+        signedIn = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        // v40: the doc e-mail can be stale after a verified e-mail
+        // change (the sync never ran) — retry with the pending address,
+        // which is the new Auth e-mail once the link was clicked. On
+        // success, fix the doc so the next login works first try. A
+        // wrong password still fails both attempts.
+        const pending = t.pendingEmail;
+        if (pending && isRealEmail(pending) && pending !== loginEmail
+            && err && (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found")) {
           try {
-            await updateDoc(doc(db, "users", uid), { email: pending, pendingEmail: null });
-            mergeOwnProfile({ email: pending, pendingEmail: null });
-          } catch (_) { /* syncAuthEmail repairs it on the auth-state path */ }
+            await signInWithEmailAndPassword(auth, pending, password);
+            signedIn = true;
+            const uid = t.uid;
+            if (uid) {
+              try {
+                await updateDoc(doc(db, "users", uid), { email: pending, pendingEmail: null });
+                mergeOwnProfile({ email: pending, pendingEmail: null });
+              } catch (_) { /* syncAuthEmail repairs it on the auth-state path */ }
+            }
+            break;
+          } catch (err2) {
+            lastErr = err2;
+          }
         }
-      } else throw err;
+      }
     }
+    if (!signedIn) throw lastErr || { code: "name-not-found" };
     // onAuthStateChanged enters the app (profile + chats restored).
   } catch (err) {
     setAuthLoading(null);
@@ -1029,17 +1099,22 @@ function chatColorOf(p) {
   if (p && p.chatColor && /^#[0-9a-fA-F]{6}$/.test(p.chatColor)) return p.chatColor.toUpperCase();
   return DEFAULT_CHAT_COLOR;
 }
-function pmFilterLabel() {
-  return (myDoc().pmFilter === "contacts") ? "from Contact Book" : "from All";
+function pmFilterLabel(pmFilter) {
+  return ((pmFilter || myDoc().pmFilter) === "contacts") ? "from Contact Book" : "from All";
 }
 let settingsSelected = "changeUser"; // AVACS f_010 highlights "Change user"
-function renderSettingsTable() {
+// v46: `overrides` carries a value just saved by Apply — the row shows
+// it at once. The users listener rebuilds state.usersById from
+// snapshots, and a stale snapshot can briefly overwrite the local
+// merge after a save, so the Apply render must not depend on the
+// possibly-stale cache for the value it just wrote.
+function renderSettingsTable(overrides = {}) {
   const me = myDoc();
   const unread = state.unreadDmCount || 0;
   const rows = [
     { key: "changeUser", label: "Change user", value: "" },
-    { key: "pmFilter", label: "Accept Private Messages", value: pmFilterLabel() },
-    { key: "chatColor", label: "Color in chat", value: chatColorOf(me) },
+    { key: "pmFilter", label: "Accept Private Messages", value: pmFilterLabel(overrides.pmFilter) },
+    { key: "chatColor", label: "Color in chat", value: overrides.chatColor ? chatColorOf({ chatColor: overrides.chatColor }) : chatColorOf(me) },
     { key: "inbox", label: "Private Chat", value: unread ? `${unread} new` : "" }
   ];
   $("settingsTable").innerHTML = rows.map(r => `
@@ -1094,7 +1169,7 @@ function renderPmFilterOptions() {
 }
 $("pmFilterApplyBtn").addEventListener("click", async () => {
   closeTopModal();
-  if (await saveProfileField({ pmFilter: pmFilterDraft }, "Private message filter saved.")) renderSettingsTable();
+  if (await saveProfileField({ pmFilter: pmFilterDraft }, "Private message filter saved.")) renderSettingsTable({ pmFilter: pmFilterDraft });
 });
 
 /* ---------- Color in chat — "Choose your color" (AVACS) ----------
@@ -1136,7 +1211,7 @@ $("chatColorByRgbBtn").addEventListener("click", () => {
 });
 $("chatColorApplyBtn").addEventListener("click", async () => {
   closeTopModal();
-  if (await saveProfileField({ chatColor: chatColorDraft }, "Chat color changed.")) renderSettingsTable();
+  if (await saveProfileField({ chatColor: chatColorDraft }, "Chat color changed.")) renderSettingsTable({ chatColor: chatColorDraft });
 });
 
 /* ---------- PM filter enforcement ----------
@@ -1942,15 +2017,29 @@ async function openDm(peer) {
   // v45: PM filter — a contacts-only user accepts DMs from friends
   // only. A conversation that already exists (they messaged first, or
   // were friends before) stays open for replies.
+  // v46: the existence check MUST be in try/catch — getDoc on a
+  // privateChats doc that does not exist yet is DENIED by the
+  // membership rule (resource is null, so "request.auth.uid in
+  // resource.data.members" fails) and throws permission-denied
+  // instead of returning an empty snapshot. Without the catch the
+  // function rejects here, the toast below is never reached, and the
+  // DM silently never opens (v45 live-test defect). A denied read
+  // means no chat exists for us, so it is safe to block + toast.
+  const chatId = dmChatId(state.user.uid, peer.uid);
   if (!(await pmAllows(peer))) {
-    const snap = await getDoc(doc(db, "privateChats", dmChatId(state.user.uid, peer.uid)));
-    if (!snap.exists()) { toast("This user accepts private messages from contacts only."); return; }
+    let exists = state.dmChatIds ? state.dmChatIds.has(chatId) : false;
+    if (!exists) {
+      try {
+        const snap = await getDoc(doc(db, "privateChats", chatId));
+        exists = snap.exists();
+      } catch (_) { exists = false; }
+    }
+    if (!exists) { toast("This user accepts private messages from contacts only."); return; }
   }
   state.dmPeer = peer;
   state.dmPeerMessaged = false; // set true by the listener if the peer ever messaged here
   $("dmTitle").innerHTML = `💬 ${avatarSvg(peer)}${crownSvg(peer)}${esc(peer.nickname)} (${esc(peer.brId)})`;
   openModal("dmModal");
-  const chatId = dmChatId(state.user.uid, peer.uid);
   await setDoc(doc(db, "privateChats", chatId), {
     members: [state.user.uid, peer.uid], updatedAt: serverTimestamp()
   }, { merge: true });
@@ -1978,8 +2067,12 @@ async function openDm(peer) {
     });
     updateMsgBadge();
   }, (err) => {
-    // A denied read must be visible, not a silently empty modal.
+    // A denied read must be visible, not a silently empty modal — but
+    // when the user has signed out (guest), this listener dies with
+    // permission-denied by design; that must fail silently (v46),
+    // not toast an error at a logged-out user.
     console.error("dm listener:", err);
+    if (!state.user) return;
     toast("Private messages could not be loaded: " + (err.code || err.message));
   });
 }
@@ -2018,6 +2111,9 @@ async function renderDmList() {
     const snap = await getDocs(query(collection(db, "privateChats"),
       where("members", "array-contains", state.user.uid), limit(100)));
     const chats = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // v46: keep the ids of my chats — openDm uses them as a local
+    // existence check that never throws (unlike getDoc on a missing doc).
+    state.dmChatIds = new Set(chats.map(c => c.id));
     const tsMs = (ts) => { const d = ts && tsToDate(ts); return d ? d.getTime() : 0; };
     chats.sort((a, b) => tsMs(b.updatedAt) - tsMs(a.updatedAt));
     const rows = [];
