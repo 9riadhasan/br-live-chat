@@ -4,20 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=39">
+<link rel="stylesheet" href="styles.css?v=41">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23d6336c'/><path d='M50 22a26 26 0 0 0-25 33l4 12 13-5a26 26 0 0 0 8 1 26 26 0 0 0 0-41z' fill='white'/><circle cx='38' cy='48' r='5' fill='%23d6336c'/><circle cx='50' cy='48' r='5' fill='%23d6336c'/><circle cx='62' cy='48' r='5' fill='%23d6336c'/></svg>">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon.png">
 </head>
 <body>
 
-<!-- ================= AVACS SPLASH (v25) =================
-     Orange splash with the interlinked male/female symbols, like the
-     AVACS app entry in Riad's video. Fades out once Firebase auth
-     resolves (JS hides it; 2.5s fallback so it never blocks entry). -->
+<!-- ================= BR LOGO SPLASH (v41) =================
+     Orange splash with OUR OWN logo — the glossy blue ball with
+     white "BR" (logo.svg, hand-drawn, original). It is the first
+     thing seen when the web opens. The old AVACS interlinked
+     male/female symbols are gone (they were AVACS's own art).
+     Fades out once Firebase auth resolves (JS hides it; 2.5s
+     fallback so it never blocks entry). -->
 <div id="splash" class="splash" aria-hidden="true">
-  <svg class="splash-symbols" viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="spMale" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#5aa9e6"/><stop offset="55%" stop-color="#1971c2"/><stop offset="100%" stop-color="#0b4f8a"/></linearGradient><linearGradient id="spFemale" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ff8fb3"/><stop offset="55%" stop-color="#f0568f"/><stop offset="100%" stop-color="#c2255c"/></linearGradient></defs><ellipse cx="100" cy="118" rx="72" ry="16" fill="#000" opacity=".18"/><g stroke-linecap="round" fill="none"><circle cx="82" cy="112" r="36" stroke="url(#spFemale)" stroke-width="15"/><path d="M82 148v34M65 165h34" stroke="url(#spFemale)" stroke-width="15"/><circle cx="118" cy="76" r="36" stroke="url(#spMale)" stroke-width="15"/><path d="M143 51l24-24M136 27h31v31" stroke="url(#spMale)" stroke-width="15"/></g><path d="M62 92a36 36 0 0 1 22-20" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".55" fill="none"/><path d="M98 56a36 36 0 0 1 22-20" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".55" fill="none"/></svg>
+  <img class="splash-logo" src="logo.svg" alt="BR Live Chat" width="120" height="120">
   <div class="splash-status"><span class="splash-status-fill"></span><span class="splash-status-text">Connecting with server</span></div>
 </div>
 
