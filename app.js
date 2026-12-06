@@ -294,7 +294,13 @@ async function resolveLoginEmail(nickname) {
    number), so both users log in with the same number + their own
    password. A brId only changes HOW the Auth e-mail is found; the
    password is still verified by Firebase Auth exactly as today, and
-   User IDs are already public (profiles, Community list). */
+   User IDs are already public (profiles, Community list).
+   v47: Firestore stores brId as a STRING (assignBrId writes
+   String(next)) and Firestore queries are TYPE-SENSITIVE, so the
+   lookup MUST use the string form — a number query never matches a
+   string field. The v46 live test proved it: where("brId","==",6)
+   matched nothing while the doc holds "6". parseInt normalizes
+   leading zeros ("06" -> 6); String() makes it a string. */
 async function resolveLoginTargets(input) {
   const key = String(input || "").trim();
   const targets = [];
@@ -304,7 +310,7 @@ async function resolveLoginTargets(input) {
     targets.push({ email: info.email, pendingEmail: info.pendingEmail, uid: claim.data().uid || null });
   }
   if (/^\d+$/.test(key)) {
-    const byId = await getDocs(query(collection(db, "users"), where("brId", "==", parseInt(key, 10))));
+    const byId = await getDocs(query(collection(db, "users"), where("brId", "==", String(parseInt(key, 10)))));
     if (byId.docs.length === 1) {
       const d = byId.docs[0];
       // Same account via both paths (nickname "6" whose brId is also
