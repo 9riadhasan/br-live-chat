@@ -444,7 +444,7 @@ $("modalBackdrop").addEventListener("click", (e) => {
    Guests watch the public chat without logging in (classic AVACS).
    The auth overlay (#authView) floats above the app; closing it with
    the X leaves the guest in the chat. Anything that needs an account
-   (send, DM, friend, report, create room, locked rooms, private views)
+   (send, DM, report, create room, locked rooms, private views)
    calls requireLogin(), which reopens the overlay. */
 /* ---------- Splash (v25) ----------
    The orange AVACS splash covers the screen while Firebase boots.
@@ -1806,9 +1806,11 @@ function renderRoomsPanel() {
 function openRoomList(kind) {
   const me = state.user ? state.user.uid : null;
   let rooms = [], title = "";
-  if (kind === "owner") { rooms = visibleRooms().filter(r => r.ownerId === me); title = "Favourites rooms"; }
-  else if (kind === "moderator") { rooms = visibleRooms().filter(r => (r.moderators || []).includes(me)); title = "Favourites rooms"; }
-  else if (kind === "created") { rooms = visibleRooms().filter(r => r.creatorId === me); title = "Favourites rooms"; }
+  // v50: the filter lists show their OWN name as the title (the v49
+  // live test found all three mis-titled "Favourites rooms, page 1").
+  if (kind === "owner") { rooms = visibleRooms().filter(r => r.ownerId === me); title = "Where I am owner"; }
+  else if (kind === "moderator") { rooms = visibleRooms().filter(r => (r.moderators || []).includes(me)); title = "Where I am moderator"; }
+  else if (kind === "created") { rooms = visibleRooms().filter(r => r.creatorId === me); title = "Which I created"; }
   else if (kind === "public") { rooms = visibleRooms().filter(r => !r.locked).sort(byOccupantsDesc); title = "Public rooms"; }
   else if (kind === "private") { rooms = visibleRooms().filter(r => r.locked).sort(byOccupantsDesc); title = "Private rooms"; }
   state.roomList = { kind, title, rooms, page: 0 };
@@ -2081,21 +2083,17 @@ function openProfile(uid) {
   $("pmBio").textContent = u.bio || "";
   $("pmMeta").textContent = profileMetaLine(u, "Other");
   $("pmDmBtn").onclick = () => { if (requireLogin()) return; closeModals(); openDm(u); };
-  $("pmFriendBtn").onclick = () => { if (requireLogin()) return; sendFriendRequest(u); };
   $("pmReportBtn").onclick = () => { if (requireLogin()) return; reportUser(u); };
   openModal("profileModal");
 }
 
-async function sendFriendRequest(u) {
-  if (u.uid === state.user.uid) return toast("You cannot send a request to yourself.");
-  const existing = await getDocs(query(collection(db, "friendRequests"),
-    where("fromId", "==", state.user.uid), where("toId", "==", u.uid)));
-  if (!existing.empty) return toast("Request already sent.");
-  await addDoc(collection(db, "friendRequests"), {
-    fromId: state.user.uid, toId: u.uid, status: "pending", createdAt: serverTimestamp()
-  });
-  toast("Friend request sent.");
-}
+/* v50: friend requests can no longer be SENT from the UI (Riad
+   2026-12-06 — the sidebar Friend requests list is gone in v49, so
+   requests could never be accepted). The profile popup's "Friend
+   request" button and the search profile menu's "Add to Contacts
+   book" action are both removed. The underlying data + logic stay
+   intact: the friends collection, state.friendIds refresh and the
+   v45 PM filter ("Accept from Contact Book only") still work. */
 
 /* v49: was subscribeFriendRequests — the sidebar (incl. the Friend
    requests list) is gone, so the friendRequests subscription goes with
@@ -2331,16 +2329,16 @@ $("searchResultsInfoBtn").addEventListener("click", () => {
 
 /* ---------- Search profile popup ----------
    AVACS menu mapped ONLY to what our app has — Private message,
-   Private messages history, Information, Status, Add to Contacts
-   book, the role row (admin-family only), No photo, Distance is
-   unknown. OMITTED (no such systems): Photoalbums, Rating,
-   Send ..., Transfer from purse, Make gift, Invite to 'd/9',
-   Add/remove ignore. "Choose" runs the selected action. */
+   Private messages history, Information, Status, the role row
+   (admin-family only), No photo, Distance is unknown. OMITTED (no
+   such systems): Photoalbums, Rating, Send ..., Transfer from purse,
+   Make gift, Invite to 'd/9', Add/remove ignore. OMITTED in v50
+   (Riad — friend requests can no longer be sent): Add to Contacts
+   book. "Choose" runs the selected action. */
 const SEARCH_PROFILE_ACTIONS = [
   { id: "dm", label: "Private message" },
   { id: "history", label: "Private messages history" },
-  { id: "info", label: "Information" },
-  { id: "friend", label: "Add to Contacts book" }
+  { id: "info", label: "Information" }
 ];
 function openSearchProfile(u) {
   searchState.profileUid = u.uid;
@@ -2379,10 +2377,6 @@ function runSearchProfileAction(action, u) {
     openDm(u);
   } else if (action === "info") {
     openProfile(u); // openModal (non-stack) closes the search modals
-  } else if (action === "friend") {
-    closeModals();
-    if (requireLogin()) return;
-    sendFriendRequest(u);
   }
 }
 
