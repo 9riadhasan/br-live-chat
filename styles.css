@@ -1355,3 +1355,47 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   #panel[hidden-panel] { display: none; }
   #appView .layout:has(#panel[hidden-panel]) { grid-template-columns: 258px minmax(0, 1fr); }
 }
+
+/* ============================================================
+   v48 — AVACS Chat rooms panel (video 9): light rounded panel,
+   lavender header, room rows (name left, pale-yellow M/F count
+   right, selected row blue), grey section headers. Reuses the
+   Profile table header + the search list/option styles.
+   ============================================================ */
+.rooms-body { display: flex; flex-direction: column; padding: 10px 12px 12px; }
+.rooms-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px;
+  width: 100%; padding: 0; margin-bottom: 4px;
+  background: #fff; border: 1px solid #e3e3e3; border-radius: 8px;
+  overflow: hidden; cursor: pointer; text-align: left; font: inherit;
+}
+.rooms-row .rooms-name {
+  padding: 10px 12px; font-weight: 700; font-size: 15px; color: #222;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.rooms-row .rooms-name svg { vertical-align: -2px; margin-right: 5px; color: #666; }
+.rooms-row .rooms-count {
+  background: #fffde7; padding: 10px 4px; font-weight: 800; font-size: 15px;
+  color: #222; text-align: center; border-left: 1px solid #e3e3e3;
+}
+.rooms-row:hover { background: #f0f0f0; }
+.rooms-row.selected { background: linear-gradient(#5b8def, #2b5fc7); border-color: #1e4fa8; }
+.rooms-row.selected .rooms-name, .rooms-row.selected .rooms-count { color: #fff; background: transparent; border-color: transparent; }
+.rooms-row.selected .rooms-name svg { color: #fff; }
+.rooms-sec-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) 64px;
+  font-weight: 800; font-size: 15px; color: #222;
+  border: 1px solid #d5d5d5; border-radius: 8px; overflow: hidden;
+  margin: 8px 0 4px;
+}
+.rooms-sec-head > span:first-child { background: #e9e9e9; padding: 10px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms-sec-head > span:last-child { background: #fffde7; }
+.rooms-sec-head.tappable { cursor: pointer; }
+.rooms-sec-head.tappable:hover > span:first-child { background: #dedede; }
+.rooms-create-btn { display: block; margin: 4px auto 0; }
+/* Empty state when no rooms exist at all (v48: never auto-creates). */
+.empty-room { text-align: center; color: var(--muted); padding: 48px 20px; font-size: 15px; line-height: 1.5; }
+/* Lock icon inside the room list popup rows (reuses the search
+   results grid: name | M/F | language). */
+.search-results-list .sr-nick svg { vertical-align: -2px; margin-right: 5px; color: #666; }
+.search-results-list li.selected .sr-nick svg { color: #fff; }
