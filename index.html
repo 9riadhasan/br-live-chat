@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>BR Live Chat — বাংলাদেশের লাইভ চ্যাট</title>
-<link rel="stylesheet" href="styles.css?v=41">
+<title>BR Live Chat — Live Chat</title>
+<link rel="stylesheet" href="styles.css?v=45">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -26,8 +26,9 @@
 </div>
 
 <!-- v27: the dark header bar is gone (AVACS has none) — its controls
-     (admin shield, avatar, logout, announce) live in the Profile
-     panel account strip; the toolbar is now the top of the page. -->
+     (admin shield, avatar, logout, announce) live in the Settings
+     panel account strip (v42: moved out of the Profile panel);
+     the toolbar is now the top of the page. -->
 
 <!-- v30: green announcement strip (AVACS) — fixed at the very top of
      the page, above the toolbar, in every frame of Riad's third video.
@@ -40,7 +41,7 @@
      only while the login/registration popup is open (entry state) and
      never above the chat room. JS toggles it with the auth overlay
      (openAuthOverlay / closeAuthOverlay). -->
-<div id="entryBanner" class="slogan-banner entry-banner" hidden><b>Hi!</b> Get connected, acquainted and communicated in AVACS Live Chat free and secure from anywhere</div>
+<div id="entryBanner" class="slogan-banner entry-banner" hidden><b>Hi!</b> Get connected, acquainted and communicated in BR Live Chat free and secure from anywhere</div>
 
 <!-- Toolbar row: its own white row at the very top of the page, exactly
      like AVACS — the round options sit directly on the room white,
@@ -59,7 +60,7 @@
          split, black bold numbers. It sits in flow after Help with a
          negative left margin, overlapping Help's bottom-right rim (the "?"
          stays fully visible) and hanging slightly below the row. -->
-    <div class="mf-badges" id="mfBadges" title="অনলাইন ছেলে / মেয়ে"><span class="mf-half mf-male" id="maleCount">0</span><span class="mf-half mf-female" id="femaleCount">0</span></div>
+    <div class="mf-badges" id="mfBadges" title="Online male / female"><span class="mf-half mf-male" id="maleCount">0</span><span class="mf-half mf-female" id="femaleCount">0</span></div>
     <!-- v22: ONE sliding name bubble (AVACS style) — JS moves this single
          element horizontally along the toolbar from icon to icon on the
          first tap, instead of a per-button pop-in. -->
@@ -69,7 +70,7 @@
 <!-- ================= AUTH VIEW (classic AVACS CONNECT) ================= -->
 <main id="authView" class="view">
   <div class="auth-card compact">
-    <button id="authClose" class="auth-close" aria-label="বন্ধ করো">✕</button>
+    <button id="authClose" class="auth-close" aria-label="Close">✕</button>
 
     <!-- CONNECT: nickname + password, classic AVACS "Registration" popup -->
     <form id="connectForm" class="auth-form">
@@ -90,30 +91,30 @@
 
     <!-- Profile setup (once, right after registration) -->
     <form id="profileSetupForm" class="auth-form" hidden>
-      <div class="auth-titlebar">প্রোফাইল সাজাও</div>
-      <p class="hint">তোমার প্রোফাইল সাজাও — পরে সেটিংস থেকেও বদলাতে পারবে।</p>
+      <div class="auth-titlebar">Set up your profile</div>
+      <p class="hint">Set up your profile — you can change it later in Settings.</p>
       <div class="avatar-pick" id="avatarPick"></div>
-      <label>নিজের রঙ<input type="color" id="setupColor" value="#d6336c"></label>
-      <label>দেশ
+      <label>Your color<input type="color" id="setupColor" value="#d6336c"></label>
+      <label>Country
         <select id="setupCountry">
-          <option>Bangladesh</option><option>India</option><option>Pakistan</option><option>Nepal</option><option>Sri Lanka</option><option>Myanmar</option><option>Malaysia</option><option>Singapore</option><option>Saudi Arabia</option><option>United Arab Emirates</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>Bahrain</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Australia</option><option>অন্যান্য</option>
+          <option>Bangladesh</option><option>India</option><option>Pakistan</option><option>Nepal</option><option>Sri Lanka</option><option>Myanmar</option><option>Malaysia</option><option>Singapore</option><option>Saudi Arabia</option><option>United Arab Emirates</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>Bahrain</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Australia</option><option>Other</option>
         </select>
       </label>
-      <label>লিঙ্গ (ঐচ্ছিক)
-        <select id="setupGender"><option value="">বলতে চাই না</option><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
+      <label>Gender (optional)
+        <select id="setupGender"><option value="">Prefer not to say</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select>
       </label>
-      <label>বয়স (ঐচ্ছিক)<input type="number" id="setupAge" min="1" max="120" placeholder="যেমন: 25"></label>
-      <label>শহর (ঐচ্ছিক)<input id="setupCity" maxlength="60" placeholder="যেমন: Dhaka"></label>
-      <label>স্ট্যাটাস
-        <select id="setupStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
+      <label>Age (optional)<input type="number" id="setupAge" min="1" max="120" placeholder="e.g. 25"></label>
+      <label>City (optional)<input id="setupCity" maxlength="60" placeholder="e.g. Dhaka"></label>
+      <label>Status
+        <select id="setupStatus"><option value="online">Online</option><option value="busy">Busy</option><option value="away">Away</option><option value="invisible">Invisible</option></select>
       </label>
-      <label>আমার সম্পর্কে<input id="setupBio" maxlength="120" placeholder="নিজের সম্পর্কে কিছু লেখো..."></label>
-      <label>প্রোফাইল ছবি (ঐচ্ছিক)<input type="file" id="setupAvatarFile" accept="image/*"></label>
-      <button type="submit" class="primary-btn connect-btn">সংরক্ষণ করে ঢুকো</button>
-      <button type="button" class="link-btn" id="skipSetup">পরে করবো →</button>
+      <label>About me<input id="setupBio" maxlength="120" placeholder="Write something about yourself..."></label>
+      <label>Profile photo (optional)<input type="file" id="setupAvatarFile" accept="image/*"></label>
+      <button type="submit" class="primary-btn connect-btn">Save and enter</button>
+      <button type="button" class="link-btn" id="skipSetup">Later →</button>
     </form>
 
-    <p id="authLoading" class="loading" hidden><span class="spinner"></span> <span id="authLoadingText">কানেক্ট হচ্ছে...</span></p>
+    <p id="authLoading" class="loading" hidden><span class="spinner"></span> <span id="authLoadingText">Connecting...</span></p>
     <p id="authError" class="error" hidden></p>
     <p id="authInfo" class="hint" hidden></p>
   </div>
@@ -127,20 +128,20 @@
     <aside class="sidebar" id="sidebar">
       <section class="side-block">
         <div class="side-head">
-          <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> রুমসমূহ</h2>
-          <button id="createRoomBtn" class="mini-btn">+ নতুন রুম</button>
+          <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> Rooms</h2>
+          <button id="createRoomBtn" class="mini-btn">+ New room</button>
         </div>
-        <input id="roomSearch" type="search" placeholder="রুম খুঁজো...">
+        <input id="roomSearch" type="search" placeholder="Search rooms...">
         <ul id="roomList" class="room-list"></ul>
       </section>
       <section class="side-block">
-        <h2><span class="dot on"></span> অনলাইন (<span id="onlineCount">0</span>)</h2>
+        <h2><span class="dot on"></span> Online (<span id="onlineCount">0</span>)</h2>
         <ul id="onlineList" class="user-list"></ul>
       </section>
       <section class="side-block">
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> বন্ধুরা</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Friends</h2>
         <ul id="friendList" class="user-list"></ul>
-        <h3 class="sub-head">বন্ধুত্বের অনুরোধ</h3>
+        <h3 class="sub-head">Friend requests</h3>
         <ul id="friendReqList" class="user-list"></ul>
       </section>
     </aside>
@@ -157,49 +158,35 @@
       <div id="typingBar" class="typing-bar" hidden></div>
       <!-- v25: the inline composer bar is gone (AVACS has none) — the
            light-blue pencil FAB opens the "Message to chat" popup. -->
-      <button id="composeFab" class="compose-fab" title="মেসেজ লেখো" aria-label="মেসেজ লেখো"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#222"/><path d="M14.5 6.5l3 3" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+      <button id="composeFab" class="compose-fab" title="Write a message" aria-label="Write a message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#222"/><path d="M14.5 6.5l3 3" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></svg></button>
     </section>
 
     <!-- RIGHT: panel views (messages / search / leaderboard / admin / settings / help) -->
     <aside class="panel" id="panel">
-      <button id="panelClose" class="panel-close" aria-label="বন্ধ করো">✕</button>
+      <button id="panelClose" class="panel-close" aria-label="Close">✕</button>
       <div id="panel-community" class="panel-view">
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Community</h2>
-        <p class="muted">অনলাইন ইউজারদের প্রোফাইলে ক্লিক করে প্রাইভেট চ্যাট, বন্ধুত্বের অনুরোধ বা রিপোর্ট করতে পারো।</p>
+        <p class="muted">Click an online user's profile to send a private message, a friend request, or a report.</p>
         <ul id="allUsersList" class="user-list"></ul>
       </div>
       <div id="panel-rooms" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> সব রুম</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> All rooms</h2>
         <ul id="allRoomsList" class="room-list"></ul>
       </div>
       <div id="panel-messages" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span> প্রাইভেট চ্যাট</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span> Private chat</h2>
         <ul id="dmList" class="user-list"></ul>
       </div>
       <div id="panel-profile" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span> আমার প্রোফাইল</h2>
-        <!-- v27: account strip — the controls moved here from the removed
-             dark header bar: admin shield, own avatar, announce (admin),
-             logout. Same ids, same handlers; guests never see the panel. -->
-        <h3 class="sub-head">অ্যাকাউন্ট</h3>
-        <div class="me account-strip" id="meBox" hidden>
-          <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
-          <img id="meAvatar" src="" alt="avatar">
-          <span id="meName"></span>
-          <span id="meBrId" class="brid"></span>
-          <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> ঘোষণা</button>
-          <button id="logoutBtn" class="mini-btn">লগআউট</button>
-        </div>
-        <div class="my-profile">
-          <img id="myAvatar" class="avatar-lg" alt="">
-          <h3 id="myName"></h3>
-          <p id="myBrId" class="brid"></p>
-          <p id="myBio" class="muted"></p>
-          <p id="myMeta" class="muted small"></p>
-        </div>
-        <div class="modal-actions">
-          <button id="editProfileBtn" class="pill-btn">প্রোফাইল এডিট করো</button>
-        </div>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span> My Profile</h2>
+        <!-- v42: AVACS's own profile is ONLY the table — the account
+             strip (logout / admin shield / announce), the my-profile
+             card, the "প্রোফাইল এডিট করো" pill and the inbox section
+             are gone from here (Riad: "প্রফাইলে অপশনে এত কিছু না
+             রাখাই ভালো,, এগুলা avacs এ ছিল না"). Logout is the
+             Settings table's "Change user" row, the inbox is the
+             Settings table's "Private Chat" row, and the admin shield
+             / announce live in the Purse panel (v45). -->
         <!-- v38: AVACS own-profile table — lavender "Profile" header
              (pencil SVG + X), two-column rows (grey label / pale-yellow
              value). Each row opens its editor; no bottom "Change" pill
@@ -211,88 +198,95 @@
           <div class="profile-table-head">
             <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#fff"/><path d="M14.5 6.5l3 3" stroke="#8f89c5" stroke-width="1.4" stroke-linecap="round"/></svg>
             <span>Profile</span>
-            <button id="profileTableClose" class="profile-table-close" aria-label="বন্ধ করো">✕</button>
+            <button id="profileTableClose" class="profile-table-close" aria-label="Close">✕</button>
           </div>
           <div class="profile-table" id="profileTable"></div>
         </div>
-        <h3 class="sub-head">প্রাইভেট চ্যাট</h3>
-        <button id="inboxBtn" class="inbox-btn">💬 ইনবক্স <i class="badge" id="inboxBadge" hidden>0</i></button>
-        <p class="muted small">নতুন প্রাইভেট মেসেজ এলে এখানে সংখ্যা দেখাবে।</p>
       </div>
       <!-- v33: the old simple nick/ID search panel is gone — the Search
            toolbar button now opens the AVACS "Search by" modal instead. -->
       <div id="panel-purse" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.8v10.4"/><path d="M15.4 9.3c-.6-.9-1.9-1.5-3.4-1.5-1.9 0-3.4 1-3.4 2.4 0 3.2 6.8 1.6 6.8 4.2 0 1.4-1.5 2.4-3.4 2.4-1.5 0-2.8-.6-3.4-1.5"/></svg></span> Purse and services</h2>
-        <p class="muted">কয়েন আর সার্ভিস শীঘ্রই আসছে। এখানে তুমি কয়েন কিনতে, গিফট পাঠাতে আর বিশেষ সুবিধা নিতে পারবে।</p>
+        <p class="muted">Coins and services are coming soon. Here you will be able to buy coins, send gifts and get special benefits.</p>
+        <!-- v45: admin access lives here (Riad) — the admin panel (delete /
+             ban a user's ID completely, make someone super moderator) +
+             announcements. Admin-only: the whole section is hidden for
+             everyone else (enterApp / enterGuestMode toggle it by role).
+             The account strip moved here from the Settings panel (v42→v45);
+             same ids, same handlers. -->
+        <div id="purseAdminSection" hidden>
+          <h3>Admin</h3>
+          <div class="me account-strip" id="meBox" hidden>
+            <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
+            <img id="meAvatar" src="" alt="avatar">
+            <span id="meName"></span>
+            <span id="meBrId" class="brid"></span>
+            <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> Announce</button>
+          </div>
+        </div>
       </div>
       <div id="panel-market" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></span> Market</h2>
-        <p class="muted">মার্কেট শীঘ্রই আসছে। এখান থেকে প্রোফাইলের জিনিসপত্র আর বিশেষ আইটেম কিনতে পারবে।</p>
+        <p class="muted">The Market is coming soon. Here you will be able to buy profile items and special goods.</p>
       </div>
       <div id="panel-leaderboard" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H5a2 2 0 0 0-2 2c0 2 1.5 3.5 4 3.5"/><path d="M17 6h2a2 2 0 0 1 2 2c0 2-1.5 3.5-4 3.5"/></svg></span> লিডারবোর্ড</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H5a2 2 0 0 0-2 2c0 2 1.5 3.5 4 3.5"/><path d="M17 6h2a2 2 0 0 1 2 2c0 2-1.5 3.5-4 3.5"/></svg></span> Leaderboard</h2>
         <div class="tabs small">
-          <button class="tab lb-tab active" data-lb="week">সাপ্তাহিক</button>
-          <button class="tab lb-tab" data-lb="month">মাসিক</button>
-          <button class="tab lb-tab" data-lb="all">সবসময়</button>
+          <button class="tab lb-tab active" data-lb="week">Weekly</button>
+          <button class="tab lb-tab" data-lb="month">Monthly</button>
+          <button class="tab lb-tab" data-lb="all">All time</button>
         </div>
         <ol id="leaderboardList" class="lb-list"></ol>
-        <p class="muted small">নিয়ম: শুধু আসল মেসেজ গণনা হয়। স্প্যাম / একই মেসেজ বারবার পাঠালে গণনা বাতিল ও অ্যাকাউন্ট সাসপেন্ড হতে পারে।</p>
+        <p class="muted small">Rules: only real messages count. Spam or repeating the same message can cancel your count and suspend your account.</p>
       </div>
       <div id="panel-admin" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span> অ্যাডমিন ড্যাশবোর্ড</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span> Admin Dashboard</h2>
         <div class="stat-grid" id="adminStats"></div>
-        <h3>ইউজার ম্যানেজমেন্ট</h3>
+        <h3>User management</h3>
         <ul id="adminUserList" class="user-list"></ul>
-        <h3>রিপোর্টসমূহ</h3>
+        <h3>Reports</h3>
         <ul id="reportList" class="user-list"></ul>
-        <h3>ঘোষণা দাও</h3>
+        <h3>Make an announcement</h3>
         <form id="adminAnnounceForm">
-          <input id="adminAnnounceText" maxlength="200" placeholder="সবাইকে জানানোর বার্তা..." required>
-          <button class="primary-btn" type="submit">পাঠাও</button>
+          <input id="adminAnnounceText" maxlength="200" placeholder="Message for everyone..." required>
+          <button class="primary-btn" type="submit">Send</button>
         </form>
       </div>
       <div id="panel-settings" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span> সেটিংস / প্রোফাইল</h2>
-        <form id="profileForm" class="auth-form">
-          <label>নিকনেম<input id="pfNickname" maxlength="20" disabled title="নাম বদলানো যায় না — একই নামে দুজন আইডি খুলতে পারবে না"></label>
-          <label>নিজের রঙ<input type="color" id="pfColor"></label>
-          <label>দেশ
-            <select id="pfCountry">
-              <option>Bangladesh</option><option>India</option><option>Pakistan</option><option>Nepal</option><option>Sri Lanka</option><option>Myanmar</option><option>Malaysia</option><option>Singapore</option><option>Saudi Arabia</option><option>United Arab Emirates</option><option>Qatar</option><option>Kuwait</option><option>Oman</option><option>Bahrain</option><option>United Kingdom</option><option>United States</option><option>Canada</option><option>Australia</option><option>অন্যান্য</option>
-            </select>
-          </label>
-          <label>লিঙ্গ
-            <select id="pfGender"><option value="">বলতে চাই না</option><option value="male">ছেলে</option><option value="female">মেয়ে</option><option value="other">অন্যান্য</option></select>
-          </label>
-          <label>বয়স (ঐচ্ছিক)<input type="number" id="pfAge" min="1" max="120" placeholder="যেমন: 25"></label>
-          <label>শহর (ঐচ্ছিক)<input id="pfCity" maxlength="60" placeholder="যেমন: Dhaka"></label>
-          <label>স্ট্যাটাস
-            <select id="pfStatus"><option value="online">অনলাইন</option><option value="busy">ব্যস্ত</option><option value="away">দূরে আছি</option><option value="invisible">অদৃশ্য</option></select>
-          </label>
-          <label>বায়ো<input id="pfBio" maxlength="120"></label>
-          <label>প্রোফাইল ছবি <input type="file" id="pfAvatar" accept="image/*"></label>
-          <img id="pfAvatarPreview" class="avatar-lg" alt="">
-          <button class="primary-btn" type="submit">সংরক্ষণ করো</button>
-        </form>
-        <h3 class="sub-head">পাসওয়ার্ড বদলাও</h3>
-        <form id="passwordForm" class="auth-form">
-          <label>বর্তমান পাসওয়ার্ড<input type="password" id="pwCurrent" required></label>
-          <label>নতুন পাসওয়ার্ড<input type="password" id="pwNew" required minlength="6"></label>
-          <label>নতুন পাসওয়ার্ড আবার<input type="password" id="pwNew2" required minlength="6"></label>
-          <button class="primary-btn" type="submit">পাসওয়ার্ড বদলাও</button>
-        </form>
-        <p id="pwMsg" class="error" hidden></p>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span> Settings</h2>
+        <!-- v45: AVACS Settings table (video 7) — two columns (grey label /
+             pale-yellow value, selected row blue), lavender "Settings"
+             header + X, bottom "Change" + "Main menu" pills. Rows in
+             AVACS order: Change user, Accept Private Messages, Color in
+             chat — then our Private Chat inbox row (kept so DMs stay
+             reachable; it is NOT an AVACS option). The other AVACS rows
+             (Chat background, Photo size/format, Voice message, Visible
+             languages, Geolocation) are NOT built (Riad: not needed).
+             The v44 menu + Account / My Profile / Change Password
+             sub-views are gone: Profile + Password live in the Profile
+             table, logout is the "Change user" row, admin access moved
+             to the Purse panel. Rows are rendered by renderSettingsTable. -->
+        <div class="profile-table-wrap">
+          <div class="profile-table-head">
+            <span>Settings</span>
+            <button id="settingsTableClose" class="profile-table-close" aria-label="Close">✕</button>
+          </div>
+          <div class="profile-table" id="settingsTable"></div>
+        </div>
+        <div class="modal-actions hang-actions">
+          <button id="settingsChangeBtn" class="pill-btn">Change</button>
+          <button id="settingsMainMenuBtn" class="pill-btn">Main menu</button>
+        </div>
       </div>
       <div id="panel-help" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> সাহায্য</h2>
+        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> Help</h2>
         <ul class="help-list">
-          <li><b>রুমে যোগ দাও:</b> বাম পাশের রুমের নামে ক্লিক করো।</li>
-          <li><b>প্রাইভেট চ্যাট:</b> অনলাইন তালিকায় কারো নামে ক্লিক করো → প্রাইভেট চ্যাট।</li>
-          <li><b>বন্ধু বানাও:</b> প্রোফাইল থেকে "বন্ধুত্বের অনুরোধ" পাঠাও।</li>
-          <li><b>নিজের রুম:</b> "+ নতুন রুম" দিয়ে পাবলিক বা পাসওয়ার্ড-লকড রুম বানাও।</li>
-          <li><b>রিপোর্ট:</b> খারাপ আচরণ দেখলে প্রোফাইল থেকে রিপোর্ট করো।</li>
-          <li><b>নিয়ম:</b> গালাগালি, স্প্যাম ও হয়রানি নিষেধ — ধরা পড়লে ব্যান।</li>
+          <li><b>Join a room:</b> Click a room name on the left.</li>
+          <li><b>Private chat:</b> Click someone's name in the online list → Private chat.</li>
+          <li><b>Make friends:</b> Send a "Friend request" from a profile.</li>
+          <li><b>Your own room:</b> Use "+ New room" to make a public or password-locked room.</li>
+          <li><b>Report:</b> If you see bad behaviour, report it from the profile.</li>
+          <li><b>Rules:</b> Abuse, spam and harassment are forbidden — you will be banned if caught.</li>
         </ul>
       </div>
     </aside>
@@ -485,8 +479,59 @@
     </div>
     <div class="modal-actions hang-actions">
       <button id="colorApplyBtn" class="pill-btn">Apply</button>
-      <button id="colorDefaultBtn" class="pill-btn">ডিফল্ট রং</button>
+      <button id="colorDefaultBtn" class="pill-btn">Default color</button>
       <button id="colorCancelBtn" class="pill-btn">Cancel</button>
+    </div>
+  </div>
+
+  <!-- v45: "Are you sure log out?" (AVACS, video 7 "Change user") —
+       Yes signs out (back to the login popup), No stays logged in. -->
+  <div id="logoutConfirmModal" class="modal center" hidden>
+    <h3>Are you sure log out?</h3>
+    <div class="modal-actions">
+      <button id="logoutConfirmYes" class="pill-btn">Yes</button>
+      <button id="logoutConfirmNo" class="pill-btn">No</button>
+    </div>
+  </div>
+
+  <!-- v45: "Choose PM filter" (AVACS, video 7 f_040) — lavender header
+       + X, option rows (selected = blue), Apply below. AVACS has THREE
+       options; ours has TWO (Riad: the middle rating one is not needed
+       — the rating system does not exist yet): "Accept from All users"
+       + "Accept from Contact Book only". -->
+  <div id="pmFilterModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose PM filter</h3>
+    <div id="pmFilterOptions" class="gender-options"></div>
+    <div class="modal-actions hang-actions">
+      <button id="pmFilterApplyBtn" class="pill-btn">Apply</button>
+    </div>
+  </div>
+
+  <!-- v45: "Choose your color" (AVACS, video 7 f_050) — THREE VERTICAL
+       R/G/B sliders + tall preview column, Apply / by RGB below. Same
+       pattern as the v38 nick-colour picker (own ids so both pickers
+       can live side by side). "by RGB" opens the black "Enter
+       RGB-value" dialog (video 7 f_060) via the shared field dialog.
+       Saves chatColor — the colour of the user's own message TEXT in
+       rooms and DMs (the name keeps its own colour). -->
+  <div id="chatColorModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose your color</h3>
+    <div class="color-body">
+      <div class="color-sliders-v">
+        <label class="color-slider-col"><input type="range" id="chatColorR" min="0" max="255" value="0" orient="vertical"><span class="color-slider-letter">R</span><output id="chatColorRVal">0</output></label>
+        <label class="color-slider-col"><input type="range" id="chatColorG" min="0" max="255" value="0" orient="vertical"><span class="color-slider-letter">G</span><output id="chatColorGVal">0</output></label>
+        <label class="color-slider-col"><input type="range" id="chatColorB" min="0" max="255" value="0" orient="vertical"><span class="color-slider-letter">B</span><output id="chatColorBVal">0</output></label>
+      </div>
+      <div class="color-preview-v">
+        <span id="chatColorPreviewSwatch" class="color-swatch-v"></span>
+        <span id="chatColorPreviewHex" class="color-preview-hex">#000000</span>
+      </div>
+    </div>
+    <div class="modal-actions hang-actions">
+      <button id="chatColorApplyBtn" class="pill-btn">Apply</button>
+      <button id="chatColorByRgbBtn" class="pill-btn">by RGB</button>
     </div>
   </div>
 
@@ -557,56 +602,56 @@
     <p id="pmBio" class="muted"></p>
     <p id="pmMeta" class="muted small"></p>
     <div class="modal-actions">
-      <button id="pmDmBtn" class="primary-btn"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span> প্রাইভেট চ্যাট</button>
-      <button id="pmFriendBtn" class="mini-btn"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> বন্ধুত্বের অনুরোধ</button>
-      <button id="pmReportBtn" class="mini-btn danger"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></span> রিপোর্ট</button>
+      <button id="pmDmBtn" class="primary-btn"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span> Private chat</button>
+      <button id="pmFriendBtn" class="mini-btn"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Friend request</button>
+      <button id="pmReportBtn" class="mini-btn danger"><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg></span> Report</button>
     </div>
   </div>
 
   <!-- Private chat modal -->
   <div id="dmModal" class="modal wide" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3 id="dmTitle">প্রাইভেট চ্যাট</h3>
+    <h3 id="dmTitle">Private chat</h3>
     <div id="dmLog" class="dm-log"></div>
     <div id="dmTyping" class="typing-bar" hidden></div>
     <div class="composer">
-      <input id="dmInput" type="text" maxlength="1000" placeholder="প্রাইভেট মেসেজ লেখো...">
-      <button id="dmSendBtn" class="primary-btn">পাঠাও</button>
+      <input id="dmInput" type="text" maxlength="1000" placeholder="Write a private message...">
+      <button id="dmSendBtn" class="primary-btn">Send</button>
     </div>
   </div>
 
   <!-- Create room modal -->
   <div id="roomModal" class="modal" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3>নতুন রুম বানাও</h3>
+    <h3>Create a new room</h3>
     <form id="createRoomForm" class="auth-form">
-      <label>রুমের নাম *<input id="newRoomName" required maxlength="30" placeholder="যেমন: গানের আড্ডা"></label>
-      <label>বিভাগ
-        <select id="newRoomCategory"><option>আড্ডা</option><option>বাংলাদেশ</option><option>বন্ধু খোঁজা</option><option>গান</option><option>খেলা</option><option>অন্যান্য</option></select>
+      <label>Room name *<input id="newRoomName" required maxlength="30" placeholder="e.g. Music hangout"></label>
+      <label>Category
+        <select id="newRoomCategory"><option>Adda</option><option>Bangladesh</option><option>Find Friends</option><option>Music</option><option>Sports</option><option>Other</option></select>
       </label>
-      <label>বিবরণ<input id="newRoomDesc" maxlength="120" placeholder="এই রুমটা কী নিয়ে?"></label>
-      <label class="check"><input type="checkbox" id="newRoomLocked"> পাসওয়ার্ড দিয়ে লক করো</label>
-      <label id="newRoomPwWrap" hidden>পাসওয়ার্ড<input type="password" id="newRoomPw" minlength="4" placeholder="৪ অক্ষর বা বেশি"></label>
-      <button class="primary-btn" type="submit">রুম বানাও</button>
+      <label>Description<input id="newRoomDesc" maxlength="120" placeholder="What is this room about?"></label>
+      <label class="check"><input type="checkbox" id="newRoomLocked"> Lock with a password</label>
+      <label id="newRoomPwWrap" hidden>Password<input type="password" id="newRoomPw" minlength="4" placeholder="4 characters or more"></label>
+      <button class="primary-btn" type="submit">Create room</button>
     </form>
   </div>
 
   <!-- Room password modal -->
   <div id="roomPwModal" class="modal" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span> লকড রুম</h3>
-    <p class="muted">এই রুমে ঢুকতে পাসওয়ার্ড লাগবে।</p>
+    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span> Locked room</h3>
+    <p class="muted">You need a password to enter this room.</p>
     <form id="roomPwForm" class="auth-form">
-      <label>পাসওয়ার্ড<input type="password" id="roomPwInput" required></label>
-      <button class="primary-btn" type="submit">ঢুকো</button>
+      <label>Password<input type="password" id="roomPwInput" required></label>
+      <button class="primary-btn" type="submit">Enter</button>
     </form>
-    <p id="roomPwError" class="error" hidden>ভুল পাসওয়ার্ড।</p>
+    <p id="roomPwError" class="error" hidden>Wrong password.</p>
   </div>
 
   <!-- Room members modal -->
   <div id="membersModal" class="modal" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> রুমের সদস্য</h3>
+    <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Room members</h3>
     <ul id="membersList" class="user-list"></ul>
   </div>
 </div>
@@ -616,6 +661,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=40"></script>
+<script type="module" src="app.js?v=45"></script>
 </body>
 </html>
