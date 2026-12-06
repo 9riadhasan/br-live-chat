@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=48">
+<link rel="stylesheet" href="styles.css?v=49">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -124,27 +124,12 @@
 <main id="appView" class="view" hidden>
   <div class="layout">
 
-    <!-- LEFT: rooms + online users -->
-    <aside class="sidebar" id="sidebar">
-      <section class="side-block">
-        <div class="side-head">
-          <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span> Rooms</h2>
-          <button id="createRoomBtn" class="mini-btn">+ New room</button>
-        </div>
-        <input id="roomSearch" type="search" placeholder="Search rooms...">
-        <ul id="roomList" class="room-list"></ul>
-      </section>
-      <section class="side-block">
-        <h2><span class="dot on"></span> Online (<span id="onlineCount">0</span>)</h2>
-        <ul id="onlineList" class="user-list"></ul>
-      </section>
-      <section class="side-block">
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Friends</h2>
-        <ul id="friendList" class="user-list"></ul>
-        <h3 class="sub-head">Friend requests</h3>
-        <ul id="friendReqList" class="user-list"></ul>
-      </section>
-    </aside>
+    <!-- v49: the whole left sidebar is GONE (Riad 2026-12-06 ~22:57:
+         "remove this completely, nothing needs to be kept") — Rooms,
+         Online, Friends and Friend requests all lived here; rooms now
+         live ONLY in the Chat rooms panel, and the current room's
+         online users are shown by the Community button (Who in the
+         room). The chat area takes the full width. -->
 
     <!-- CENTER: chat -->
     <section class="chat-area">
@@ -164,15 +149,13 @@
     <!-- RIGHT: panel views (messages / search / leaderboard / admin / settings / help) -->
     <aside class="panel" id="panel">
       <button id="panelClose" class="panel-close" aria-label="Close">✕</button>
-      <div id="panel-community" class="panel-view">
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span> Community</h2>
-        <p class="muted">Click an online user's profile to send a private message, a friend request, or a report.</p>
-        <ul id="allUsersList" class="user-list"></ul>
-      </div>
       <div id="panel-rooms" class="panel-view" hidden>
-        <!-- v48: AVACS Chat rooms panel (video 9) — lavender "Chat rooms"
-             header + X, top rooms, Favourites, Public, Private, Find by
-             Room ID, Enter in room / Menu pills. Body rendered by
+        <!-- v49: AVACS Chat rooms panel (video 9 + Riad's 2026-12-06
+             correction) — lavender "Chat rooms" header + X, top rooms,
+             Favourites, Public, Private, Find by Room ID, and at the
+             bottom ONLY a single centered "Enter" pill (AVACS has no
+             create-room pill, no "Enter in room", no "Menu" here —
+             creation lives in the list views' Menu). Body rendered by
              renderRoomsPanel(). The old plain "All rooms" list is gone. -->
         <div class="profile-table-wrap">
           <div class="profile-table-head">
@@ -181,10 +164,8 @@
           </div>
           <div id="roomsPanelBody" class="rooms-body"></div>
         </div>
-        <button id="roomsCreateBtn" class="mini-btn rooms-create-btn">+ New room</button>
         <div class="modal-actions hang-actions">
-          <button id="roomsEnterBtn" class="pill-btn">Enter in room</button>
-          <button id="roomsMenuBtn" class="pill-btn">Menu</button>
+          <button id="roomsEnterBtn" class="pill-btn">Enter</button>
         </div>
       </div>
       <div id="panel-messages" class="panel-view" hidden>
@@ -295,10 +276,10 @@
       <div id="panel-help" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> Help</h2>
         <ul class="help-list">
-          <li><b>Join a room:</b> Click a room name on the left.</li>
-          <li><b>Private chat:</b> Click someone's name in the online list → Private chat.</li>
+          <li><b>Join a room:</b> Tap Chat rooms, pick a room, then Enter.</li>
+          <li><b>Private chat:</b> Tap Community, pick someone in the room → Private chat.</li>
           <li><b>Make friends:</b> Send a "Friend request" from a profile.</li>
-          <li><b>Your own room:</b> Use "+ New room" to make a public or password-locked room.</li>
+          <li><b>Your own room:</b> In Chat rooms, open a room list, tap Menu, then Create a new room.</li>
           <li><b>Report:</b> If you see bad behaviour, report it from the profile.</li>
           <li><b>Rules:</b> Abuse, spam and harassment are forbidden — you will be banned if caught.</li>
         </ul>
@@ -685,6 +666,16 @@
     </div>
   </div>
 
+  <!-- v49: list-view "Menu" (AVACS) — the ONLY room-creation entry
+       point. Tapping "Create a new room" opens the create-room form. -->
+  <div id="roomMenuModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Menu</h3>
+    <div class="search-opt-list">
+      <button type="button" class="search-opt" id="roomMenuCreateBtn">Create a new room</button>
+    </div>
+  </div>
+
   <!-- v48: "About room" (video 9) — lavender header, two-column table
        (grey label / pale-yellow value, like the Profile table), "More"
        pill. NO "Vote!" — it comes with the Rating system. -->
@@ -736,6 +727,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=48"></script>
+<script type="module" src="app.js?v=49"></script>
 </body>
 </html>
