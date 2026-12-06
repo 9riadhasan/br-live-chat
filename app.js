@@ -253,17 +253,26 @@ function parseBirthday(v) {
    only a fallback (it can go stale: claims cannot be updated by the
    rules, so after an e-mail change the claim keeps the old address).
    Users without a real e-mail have the hidden br_<hash>@brlive.chat
-   in their users doc, so login works for them exactly as before. */
-async function resolveLoginEmailFromClaim(claimSnap) {
-  if (!claimSnap || !claimSnap.exists()) return null;
+   in their users doc, so login works for them exactly as before.
+   v40: also returns pendingEmail — the address the user asked to
+   change to (stored on the doc when verifyBeforeUpdateEmail is
+   requested). If the doc e-mail is stale after a verified change,
+   login retries with it (see the connectForm submit handler). */
+async function resolveLoginEmailInfo(claimSnap) {
+  let email = null, pendingEmail = null;
+  if (!claimSnap || !claimSnap.exists()) return { email, pendingEmail };
   const uid = claimSnap.data().uid;
   if (uid) {
     try {
       const u = await getDoc(doc(db, "users", uid));
-      if (u.exists() && u.data().email) return u.data().email;
+      if (u.exists()) { email = u.data().email || null; pendingEmail = u.data().pendingEmail || null; }
     } catch (_) { /* fall through to the claim email */ }
   }
-  return claimSnap.data().email || null;
+  if (!email) email = claimSnap.data().email || null;
+  return { email, pendingEmail };
+}
+async function resolveLoginEmailFromClaim(claimSnap) {
+  return (await resolveLoginEmailInfo(claimSnap)).email;
 }
 async function resolveLoginEmail(nickname) {
   const claim = await getDoc(doc(db, "usernames", String(nickname || "").trim().toLowerCase()));
@@ -575,22 +584,51 @@ async function loadProfile(uid) {
   return snap.exists() ? snap.data() : null;
 }
 
-/* v39: an e-mail change completes only after the user clicks the
+/* v40: an e-mail change completes only after the user clicks the
    verification link verifyBeforeUpdateEmail sends — the Auth e-mail
-   flips at that moment, not when the link is requested. Copy the Auth
-   e-mail into the users doc here (auth-state / profile-load path, so
-   it runs on every login and page load) so the profile table, the
-   claim-lookup login and the reset link all see the new address.
-   Best-effort: a failure just retries on the next login. */
+   flips at that moment, not when the link is requested. The v39 sync
+   compared two STALE copies (the users doc and the cached Auth user
+   object — the SDK never pushes an out-of-band e-mail change into an
+   already-loaded user, and onAuthStateChanged does not fire for it),
+   so it could never see the change; the stale doc then locked the
+   user out of login. Fetch the fresh e-mail from the server first
+   (user.reload()), then copy it into the users doc. Runs on every
+   auth-state change AND when the tab regains focus AND on a short
+   poll after an e-mail change is requested, so the doc is fixed while
+   the session is still alive — before any reload can strand the
+   user. Also clears a pendingEmail that has now been confirmed. */
 async function syncAuthEmail(user) {
+  if (!user || !state.profile) return;
+  try { await user.reload(); } catch (_) { /* keep the cached e-mail */ }
   const authEmail = user && user.email;
-  if (!authEmail || !state.profile) return;
-  if (state.profile.email === authEmail) return;
+  if (!authEmail) return;
+  const docEmail = state.profile.email;
+  const pending = state.profile.pendingEmail;
+  if (authEmail === docEmail) {
+    if (pending && pending === authEmail) {
+      try {
+        await updateDoc(doc(db, "users", user.uid), { pendingEmail: null });
+        mergeOwnProfile({ pendingEmail: null });
+      } catch (_) { /* next login retries */ }
+    }
+    return;
+  }
   try {
-    await updateDoc(doc(db, "users", user.uid), { email: authEmail });
-    mergeOwnProfile({ email: authEmail });
+    const updates = { email: authEmail };
+    if (pending && pending === authEmail) updates.pendingEmail = null;
+    await updateDoc(doc(db, "users", user.uid), updates);
+    mergeOwnProfile(updates);
   } catch (_) { /* next login retries */ }
 }
+/* v40: the user clicks the verification link in Gmail (another tab)
+   and comes back here — the Auth e-mail has flipped server-side, so
+   re-sync the moment this tab is visible / focused again. */
+function maybeSyncEmailOnReturn() {
+  if (!state.user || state.guest || !auth.currentUser) return;
+  syncAuthEmail(auth.currentUser);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) maybeSyncEmailOnReturn(); });
+window.addEventListener("focus", maybeSyncEmailOnReturn);
 
 function setOnline(online) {
   if (!state.user) return;
@@ -779,9 +817,30 @@ $("connectForm").addEventListener("submit", async (e) => {
     // v38: the Auth e-mail comes from the users doc (via the claim's
     // uid), not from hashing the nick — so a nick change or a real
     // e-mail keeps login working. Falls back to the claim's e-mail.
-    const loginEmail = await resolveLoginEmailFromClaim(claim);
+    const loginInfo = await resolveLoginEmailInfo(claim);
+    const loginEmail = loginInfo.email;
     if (!loginEmail) throw { code: "name-not-found" };
-    await signInWithEmailAndPassword(auth, loginEmail, password);
+    try {
+      await signInWithEmailAndPassword(auth, loginEmail, password);
+    } catch (err) {
+      // v40: the doc e-mail can be stale after a verified e-mail change
+      // (the sync never ran) — retry with the pending address, which is
+      // the new Auth e-mail once the link was clicked. On success, fix
+      // the doc so the next login works first try. A wrong password
+      // still fails both attempts and shows "Invalid password".
+      const pending = loginInfo.pendingEmail;
+      if (pending && isRealEmail(pending) && pending !== loginEmail
+          && err && (err.code === "auth/invalid-credential" || err.code === "auth/user-not-found")) {
+        await signInWithEmailAndPassword(auth, pending, password);
+        const uid = claim.data().uid;
+        if (uid) {
+          try {
+            await updateDoc(doc(db, "users", uid), { email: pending, pendingEmail: null });
+            mergeOwnProfile({ email: pending, pendingEmail: null });
+          } catch (_) { /* syncAuthEmail repairs it on the auth-state path */ }
+        }
+      } else throw err;
+    }
     // onAuthStateChanged enters the app (profile + chats restored).
   } catch (err) {
     setAuthLoading(null);
@@ -830,14 +889,34 @@ $("invalidPwCorrect").addEventListener("click", () => {
    Firebase can never send the old password: it is hashed and
    unrecoverable). If there is no real e-mail, the old admin-assisted
    note stays. The nick is resolved via the claim → users doc, the
-   same lookup as login. */
+   same lookup as login.
+   v40: try every real address on file — the doc e-mail first, then the
+   pending address. Both are tried (not just the first) because with
+   e-mail enumeration protection Firebase silently "succeeds" for an
+   address that is not an account, so a stale doc e-mail would swallow
+   the reset and the pending address would never be tried. At most one
+   of them is the account's current Auth e-mail, so at most one reset
+   link is ever actually delivered. */
 $("invalidPwForgot").addEventListener("click", async () => {
   closeModals();
   const nick = $("connectNickname").value.trim();
   try {
-    const email = await resolveLoginEmail(nick);
-    if (email && isRealEmail(email)) {
-      await sendPasswordResetEmail(auth, email);
+    const claim = await getDoc(doc(db, "usernames", nick.toLowerCase()));
+    const info = await resolveLoginEmailInfo(claim);
+    const candidates = [];
+    if (info.email && isRealEmail(info.email)) candidates.push(info.email);
+    if (info.pendingEmail && isRealEmail(info.pendingEmail) && info.pendingEmail !== info.email) candidates.push(info.pendingEmail);
+    let sent = false;
+    for (const email of candidates) {
+      try {
+        await sendPasswordResetEmail(auth, email);
+        sent = true;
+      } catch (e) {
+        if (e && e.code === "auth/user-not-found") continue;
+        throw e;
+      }
+    }
+    if (sent) {
       showAuthInfo("Reset link sent to your e-mail — check your inbox.");
       return;
     }
@@ -2376,8 +2455,19 @@ async function saveEmail(raw) {
     }
     return;
   }
-  // v39: only the verification link was sent — the Auth e-mail flips
-  // after the click, and syncAuthEmail() then copies it to the doc.
+  // v40: remember the requested address on the doc BEFORE the click
+  // lands — it is the safety net that lets login retry with it (and
+  // forgot-password fall back to it) if the sync never runs. Then
+  // poll while the session is alive so the doc is fixed the moment
+  // the click lands. The Auth e-mail itself flips only after the
+  // click; syncAuthEmail() then copies it to the doc.
+  if (state.user) {
+    try {
+      await updateDoc(doc(db, "users", state.user.uid), { pendingEmail: target });
+      mergeOwnProfile({ pendingEmail: target });
+    } catch (_) { /* the verification link was still sent */ }
+  }
+  startEmailSyncPoll(target);
   toast("ভেরিফিকেশন লিংক পাঠানো হয়েছে " + target + "-এ — লিংকে ক্লিক করলেই ইমেইল বদলাবে।");
 }
 async function updateEmailWithReauth(targetEmail) {
@@ -2392,6 +2482,32 @@ async function updateEmailWithReauth(targetEmail) {
       await verifyBeforeUpdateEmail(auth.currentUser, targetEmail);
     } else throw err;
   }
+}
+/* v40: after an e-mail change is requested, poll for the click while
+   the session is alive — every 15s for up to 5 minutes. Each tick
+   re-syncs (reload() fetches the fresh Auth e-mail); the poll stops
+   as soon as the doc holds the requested address, the user logs out,
+   or the 5 minutes run out. The focus/visibility trigger and the
+   pendingEmail login retry cover the cases this poll cannot. */
+let emailSyncTimer = null;
+let emailSyncTicks = 0;
+let emailSyncBusy = false;
+function startEmailSyncPoll(targetEmail) {
+  stopEmailSyncPoll();
+  emailSyncTicks = 0;
+  emailSyncTimer = setInterval(async () => {
+    if (emailSyncBusy) return;
+    emailSyncTicks++;
+    const user = auth.currentUser;
+    if (!user || !state.user || state.guest) { stopEmailSyncPoll(); return; }
+    emailSyncBusy = true;
+    try { await syncAuthEmail(user); } finally { emailSyncBusy = false; }
+    if (state.profile && state.profile.email === targetEmail) { stopEmailSyncPoll(); return; }
+    if (emailSyncTicks >= 20) stopEmailSyncPoll();
+  }, 15_000);
+}
+function stopEmailSyncPoll() {
+  if (emailSyncTimer) { clearInterval(emailSyncTimer); emailSyncTimer = null; }
 }
 /* Ask for the CURRENT password in a field dialog and wait for the
    answer (null if the user cancels / closes it). The field-dialog
