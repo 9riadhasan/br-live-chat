@@ -8,8 +8,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-  signOut, onAuthStateChanged, updateProfile,
-  setPersistence, browserLocalPersistence,
+  signOut, onAuthStateChanged, updateProfile, updateEmail,
+  setPersistence, browserLocalPersistence, sendPasswordResetEmail,
   reauthenticateWithCredential, EmailAuthProvider, updatePassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
@@ -150,6 +150,9 @@ const NAME_COLORS = ["#691b8a", "#000372", "#c52d93", "#00a400", "#b8860b", "#00
 function hashStr(s) { let h = 0; for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return Math.abs(h); }
 function colorOf(p) {
   if (!p) return "#333333";
+  // v38: a nick colour the user picked themselves wins over the
+  // hash colour (validated hex only — a bad value falls through).
+  if (p.nickColor && /^#[0-9a-fA-F]{6}$/.test(p.nickColor)) return p.nickColor;
   const id = p.uid || p.id;
   if (id) return NAME_COLORS[hashStr(String(id)) % NAME_COLORS.length];
   return p.color || "#333333";
@@ -188,6 +191,88 @@ function roleSuffix(p) {
   return r === "admin" ? " • অ্যাডমিন"
     : r === "super_moderator" ? " • সুপার মডারেটর"
     : r === "merchant" ? " • মার্চেন্ট" : "";
+}
+/* ============================================================
+   v38 — AVACS own-profile: avatars, zodiac, login-email lookup.
+   ============================================================ */
+/* The chosen avatar (avatars.js) shown BEFORE the name, ~1.2em like
+   the crown — avatar first, then crown, then name. Users without an
+   avatar (avatar key null/unknown) get nothing here. */
+const AVATAR_BY_KEY = new Map((window.AVATARS || []).map(a => [a.key, a]));
+function avatarSvg(p) {
+  const a = p && p.avatar && AVATAR_BY_KEY.get(p.avatar);
+  return a ? `<span class="user-avatar" title="${esc(a.name)}">${a.svg}</span>` : "";
+}
+function avatarName(p) {
+  const a = p && p.avatar && AVATAR_BY_KEY.get(p.avatar);
+  return a ? a.name : "";
+}
+/* Western zodiac from month/day (birthday). Ranges are the standard
+   ones; a birthday on a cusp day belongs to the sign that starts
+   that day (e.g. Mar 21 = Aries, Dec 22 = Capricorn). */
+function zodiacSign(month, day) {
+  if (!month || !day) return "";
+  const m = month, d = day;
+  if ((m === 12 && d >= 22) || (m === 1 && d <= 19)) return "Capricorn";
+  if ((m === 1 && d >= 20) || (m === 2 && d <= 18)) return "Aquarius";
+  if ((m === 2 && d >= 19) || (m === 3 && d <= 20)) return "Pisces";
+  if ((m === 3 && d >= 21) || (m === 4 && d <= 19)) return "Aries";
+  if ((m === 4 && d >= 20) || (m === 5 && d <= 20)) return "Taurus";
+  if ((m === 5 && d >= 21) || (m === 6 && d <= 20)) return "Gemini";
+  if ((m === 6 && d >= 21) || (m === 7 && d <= 22)) return "Cancer";
+  if ((m === 7 && d >= 23) || (m === 8 && d <= 22)) return "Leo";
+  if ((m === 8 && d >= 23) || (m === 9 && d <= 22)) return "Virgo";
+  if ((m === 9 && d >= 23) || (m === 10 && d <= 22)) return "Libra";
+  if ((m === 10 && d >= 23) || (m === 11 && d <= 21)) return "Scorpio";
+  if ((m === 11 && d >= 22) || (m === 12 && d <= 21)) return "Sagittarius";
+  return "";
+}
+/* Chinese zodiac from the birth year (simple year rule, like AVACS's
+   derived sign — the Chinese New Year shift is not applied).
+   2020 = Rat, 2021 = Ox, 2022 = Tiger, 2023 = Rabbit, 2024 = Dragon,
+   2025 = Snake, 2026 = Horse. */
+const CHINESE_SIGNS = ["Rat", "Ox", "Tiger", "Rabbit", "Dragon", "Snake", "Horse", "Goat", "Monkey", "Rooster", "Dog", "Pig"];
+function chineseSign(year) {
+  if (!year || year < 1900 || year > 2100) return "";
+  return CHINESE_SIGNS[((year - 4) % 12 + 12) % 12];
+}
+/* Parse a "YYYY-MM-DD" birthday into {year, month, day} or null
+   (bad format, impossible date, or a year outside 1900–2100). */
+function parseBirthday(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || "").trim());
+  if (!m) return null;
+  const year = +m[1], month = +m[2], day = +m[3];
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1) return null;
+  const dim = [31, (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (day > dim) return null;
+  return { year, month, day };
+}
+/* The Auth email for a nickname, resolved from Firestore instead of
+   hashing the nick (v38 — the foundation for nick change + e-mail
+   recovery). Claim → users doc email; the claim's own email field is
+   only a fallback (it can go stale: claims cannot be updated by the
+   rules, so after an e-mail change the claim keeps the old address).
+   Users without a real e-mail have the hidden br_<hash>@brlive.chat
+   in their users doc, so login works for them exactly as before. */
+async function resolveLoginEmailFromClaim(claimSnap) {
+  if (!claimSnap || !claimSnap.exists()) return null;
+  const uid = claimSnap.data().uid;
+  if (uid) {
+    try {
+      const u = await getDoc(doc(db, "users", uid));
+      if (u.exists() && u.data().email) return u.data().email;
+    } catch (_) { /* fall through to the claim email */ }
+  }
+  return claimSnap.data().email || null;
+}
+async function resolveLoginEmail(nickname) {
+  const claim = await getDoc(doc(db, "usernames", String(nickname || "").trim().toLowerCase()));
+  return resolveLoginEmailFromClaim(claim);
+}
+/* A "real" e-mail is one the user added themself — anything that is
+   not our hidden internal br_<hash>@brlive.chat address. */
+function isRealEmail(email) {
+  return !!email && !String(email).endsWith("@brlive.chat");
 }
 /* SHA-256 hash (for room passwords — never store plaintext). */
 async function sha256(text) {
@@ -419,6 +504,8 @@ async function register(nickname, password) {
       uid, userId, brId, nickname, email,
       gender: "", country: "Bangladesh", color: "#d6336c", bio: "",
       age: null, city: "", // v33: optional — feeds the AVACS search filters
+      avatar: null, nickColor: null, // v38: built-in avatar key + picked nick colour
+      firstName: "", lastName: "", birthday: null, // v38: Personal data
       avatarUrl: "", status: "online", role: "user",
       banned: false, suspendedUntil: null,
       online: true, lastSeen: serverTimestamp(),
@@ -560,7 +647,7 @@ async function enterApp() {
   closeAuthOverlay();
   $("appView").hidden = false; $("meBox").hidden = false;
   $("meAvatar").src = avatarOf(state.profile);
-  $("meName").innerHTML = crownSvg(state.profile) + esc(state.profile.nickname);
+  $("meName").innerHTML = avatarSvg(state.profile) + crownSvg(state.profile) + esc(state.profile.nickname);
   $("meName").style.color = colorOf(state.profile);
   $("meBrId").textContent = state.profile.brId;
   $("adminToolBtn").hidden = state.profile.role !== "admin";
@@ -661,7 +748,12 @@ $("connectForm").addEventListener("submit", async (e) => {
       openModal("confirmModal");
       return;
     }
-    await signInWithEmailAndPassword(auth, claim.data().email, password);
+    // v38: the Auth e-mail comes from the users doc (via the claim's
+    // uid), not from hashing the nick — so a nick change or a real
+    // e-mail keeps login working. Falls back to the claim's e-mail.
+    const loginEmail = await resolveLoginEmailFromClaim(claim);
+    if (!loginEmail) throw { code: "name-not-found" };
+    await signInWithEmailAndPassword(auth, loginEmail, password);
     // onAuthStateChanged enters the app (profile + chats restored).
   } catch (err) {
     setAuthLoading(null);
@@ -705,8 +797,23 @@ $("invalidPwCorrect").addEventListener("click", () => {
   $("connectPassword").value = "";
   openFieldDialog({ title: "Enter password", type: "text", target: $("connectPassword") });
 });
-$("invalidPwForgot").addEventListener("click", () => {
+/* v38: "Forgot password" — if the account has a real e-mail on file,
+   Firebase sends a RESET LINK to it (a link to set a new password —
+   Firebase can never send the old password: it is hashed and
+   unrecoverable). If there is no real e-mail, the old admin-assisted
+   note stays. The nick is resolved via the claim → users doc, the
+   same lookup as login. */
+$("invalidPwForgot").addEventListener("click", async () => {
   closeModals();
+  const nick = $("connectNickname").value.trim();
+  try {
+    const email = await resolveLoginEmail(nick);
+    if (email && isRealEmail(email)) {
+      await sendPasswordResetEmail(auth, email);
+      showAuthInfo("Reset link sent to your e-mail — check your inbox.");
+      return;
+    }
+  } catch (_) { /* no real e-mail reachable — fall through to the note */ }
   showAuthInfo(FORGOT_PW_INFO);
 });
 
@@ -803,7 +910,7 @@ $("profileForm").addEventListener("submit", async (e) => {
   }
   await updateDoc(doc(db, "users", state.user.uid), updates);
   state.profile = { ...state.profile, ...updates };
-  $("meAvatar").src = avatarOf(state.profile); $("meName").innerHTML = crownSvg(state.profile) + esc(state.profile.nickname);
+  $("meAvatar").src = avatarOf(state.profile); $("meName").innerHTML = avatarSvg(state.profile) + crownSvg(state.profile) + esc(state.profile.nickname);
   $("meName").style.color = colorOf(state.profile);
   toast("প্রোফাইল সংরক্ষণ হয়েছে।");
 });
@@ -1010,13 +1117,13 @@ function renderChatLog(messages) {
       const cut = (m.text || "").indexOf(" [");
       const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
       const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
-      return `<div class="line sys${newCls}${latestCls}">${crownSvg(sender)}<b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
+      return `<div class="line sys${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
       ? `<img class="chat-img" src="${esc(m.imageUrl)}" alt="ছবি">`
       : renderSmileys(m.text);
-    return `<div class="line${newCls}${latestCls}">${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
+    return `<div class="line${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(sender.nickname)}</span> ${body}</div>`;
   }).join("");
   state.renderedMsgIds = new Set(messages.map(m => m.id));
   if (isInitial) {
@@ -1150,12 +1257,15 @@ $("smileyCloseAllBtn").addEventListener("click", () => { selectedSmiley = null; 
    stacks over the modal that opened it (search form / Search by). */
 let fieldDialogTarget = null;
 let fieldDialogCb = null;
-function openFieldDialog({ title, type, target, value, okLabel, cancelLabel, onOk }) {
+function openFieldDialog({ title, type, target, value, okLabel, cancelLabel, onOk, maxLength }) {
   fieldDialogTarget = target || null;
   fieldDialogCb = onOk || null;
   $("fieldDialogTitle").textContent = title;
   const input = $("fieldDialogInput");
   input.type = type || "text";
+  // v38: the input is shared by every dialog — a maxLength set by one
+  // editor (nick: 20) must not leak into the next (password: 100).
+  input.maxLength = maxLength || 1000;
   input.value = value !== undefined ? value : (target ? target.value : "");
   $("fieldDialogOk").textContent = okLabel || "OK";
   $("fieldDialogCancel").textContent = cancelLabel || "Cancel";
@@ -1205,7 +1315,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
 function renderMembers() {
   const online = Object.values(state.usersById).filter(u => isOnline(u));
   $("membersList").innerHTML = online.map(u => `
-    <li data-uid="${u.uid}"><img src="${avatarOf(u)}">${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
+    <li data-uid="${u.uid}"><img src="${avatarOf(u)}">${avatarSvg(u)}${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")}</span></li>`).join("") || "<li>কেউ অনলাইন নেই।</li>";
   $("membersList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => { closeModals(); openProfile(el.dataset.uid); }));
 }
@@ -1243,7 +1353,7 @@ function userRow(u) {
   return `<li data-uid="${u.uid}">
     <span class="dot ${u.online ? "" : "off"}"></span>
     <img src="${avatarOf(u)}" alt="">
-    <span><span class="uname" style="color:${colorOf(u)}">${crownSvg(u)}${esc(u.nickname)}</span>
+    <span><span class="uname" style="color:${colorOf(u)}">${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}</span>
     <span class="uinfo">${esc(u.brId)} • ${esc(u.country || "")} • ${esc(u.status || "")}</span></span>
   </li>`;
 }
@@ -1270,7 +1380,7 @@ function bindUserRows(root) {
 function openProfile(uid) {
   const u = state.usersById[uid]; if (!u) return;
   $("pmAvatar").src = avatarOf(u);
-  $("pmName").innerHTML = crownSvg(u) + esc(u.nickname); $("pmName").style.color = colorOf(u);
+  $("pmName").innerHTML = avatarSvg(u) + crownSvg(u) + esc(u.nickname); $("pmName").style.color = colorOf(u);
   $("pmBrId").textContent = u.brId + roleSuffix(u);
   $("pmBio").textContent = u.bio || "";
   $("pmMeta").textContent = profileMetaLine(u, "অন্যান্য");
@@ -1510,7 +1620,7 @@ function renderSearchResults() {
   const page = searchState.results.slice(start, start + SEARCH_PAGE_SIZE);
   $("searchResultsList").innerHTML = page.map(u => `
     <li data-uid="${u.uid}" class="${searchState.selectedUid === u.uid ? "selected" : ""}">
-      <span class="sr-nick" style="color:${colorOf(u)}">${crownSvg(u)}${esc(u.nickname)}</span>
+      <span class="sr-nick" style="color:${colorOf(u)}">${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}</span>
       <span class="sr-age">${u.age != null ? esc(u.age) + " yr(s)" : "?"}</span>
       <span class="sr-city">${esc(u.city || "")}</span></li>`).join("")
     || "<li>কাউকে পাওয়া যায়নি।</li>";
@@ -1553,7 +1663,7 @@ function openSearchProfile(u) {
   searchState.profileAction = "dm";
   const sym = u.gender === "male" ? "♂ " : u.gender === "female" ? "♀ " : "";
   const country = u.country ? ": " + String(u.country).toUpperCase() : "";
-  $("searchProfileTitle").innerHTML = `${sym}${crownSvg(u)}${esc(u.nickname)}${esc(country)}`;
+  $("searchProfileTitle").innerHTML = `${sym}${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}${esc(country)}`;
   renderSearchProfileMenu(u);
   openModal("searchProfileModal", { stack: true });
 }
@@ -1599,7 +1709,7 @@ function dmChatId(a, b) { return [a, b].sort().join("__"); }
 
 async function openDm(peer) {
   state.dmPeer = peer;
-  $("dmTitle").innerHTML = `💬 ${crownSvg(peer)}${esc(peer.nickname)} (${esc(peer.brId)})`;
+  $("dmTitle").innerHTML = `💬 ${avatarSvg(peer)}${crownSvg(peer)}${esc(peer.nickname)} (${esc(peer.brId)})`;
   openModal("dmModal");
   const chatId = dmChatId(state.user.uid, peer.uid);
   await setDoc(doc(db, "privateChats", chatId), {
@@ -1668,7 +1778,7 @@ async function renderDmList() {
         const ms = await getDocs(query(collection(db, "privateChats", c.id, "messages"), where("read", "==", false), limit(50)));
         unread = ms.docs.filter(m => m.data().senderId !== state.user.uid).length;
       } catch (e) { /* unread count is best-effort; the row still shows */ }
-      rows.push(`<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${crownSvg(peer)}${esc(peer.nickname)}</span>
+      rows.push(`<li data-uid="${peer.uid}"><img src="${avatarOf(peer)}"><span><span class="uname" style="color:${colorOf(peer)}">${avatarSvg(peer)}${crownSvg(peer)}${esc(peer.nickname)}</span>
         <span class="uinfo">${esc(c.lastMessage || "")}</span></span>${unread ? `<i class="badge" style="margin-left:auto">${unread > 99 ? "99+" : unread}</i>` : ""}</li>`);
     }
     $("dmList").innerHTML = rows.join("") || "<li>এখনো কোনো প্রাইভেট চ্যাট নেই।</li>";
@@ -1690,11 +1800,17 @@ function renderProfilePanel() {
   const p = (state.user && state.usersById[state.user.uid]) || state.profile;
   if (!p) return;
   $("myAvatar").src = avatarOf(p);
-  $("myName").innerHTML = crownSvg(p) + esc(p.nickname);
+  $("myName").innerHTML = avatarSvg(p) + crownSvg(p) + esc(p.nickname);
   $("myName").style.color = colorOf(p);
   $("myBrId").textContent = p.brId + roleSuffix(p);
   $("myBio").textContent = p.bio || "";
   $("myMeta").textContent = profileMetaLine(p);
+  // v38: the account strip name (top of the panel) shows the same
+  // avatar + crown as the card, and the AVACS profile table below
+  // the card is re-rendered from the same live doc.
+  $("meName").innerHTML = avatarSvg(p) + crownSvg(p) + esc(p.nickname);
+  $("meName").style.color = colorOf(p);
+  renderProfileTable();
   // If the join date is still missing (fresh registration), reload the
   // profile once from Firestore so the card shows the real date
   // instead of a blank — and never "Invalid Date".
@@ -1708,6 +1824,547 @@ function renderProfilePanel() {
 }
 $("editProfileBtn").addEventListener("click", () => { showView("settings"); showPanel(); });
 $("inboxBtn").addEventListener("click", () => { showView("messages"); showPanel(); });
+
+/* ============================================================
+   v38 — AVACS own-profile table + editors (Riad's video 6).
+   The Profile panel gains the AVACS two-column table (Nick,
+   Password, Gender, Avatar, Nick color, Personal, City,
+   Country/region, E-mail, User ID) with one editor per row. NO
+   Photo row (no upload — the Avatar picker replaces it;
+   Storage/Blaze declined), NO Photoalbums / Record type / Friends
+   count / Family status / Brothers-Sisters rows (Riad: skip).
+   Each editor saves on Apply — there is no bottom "Change" pill.
+   Frame-by-frame checks against video 6 (143 frames): the avatar
+   picker is a vertical LIST (not a grid), the colour picker has
+   THREE VERTICAL sliders + a tall preview column, the country
+   picker is two steps ("Choose first letter" group list, then the
+   country list with Choose + Next), values in the table are
+   centred, and the info popups carry the grey-circle X.
+   NOTE on e-mail: the users doc is publicly readable, so a real
+   e-mail added here is stored there (the app never shows it to
+   other users — only your own table shows your own e-mail).
+   ============================================================ */
+function myDoc() { return (state.user && state.usersById[state.user.uid]) || state.profile; }
+/* Merge profile updates into the local caches AND the live doc, so
+   the table + account strip update at once (the users subscription
+   confirms them from the server a moment later). */
+function mergeOwnProfile(updates) {
+  if (state.profile) state.profile = { ...state.profile, ...updates };
+  if (state.user && state.usersById[state.user.uid]) {
+    state.usersById[state.user.uid] = { ...state.usersById[state.user.uid], ...updates };
+  }
+}
+/* Save one profile edit: Firestore first, then the local caches +
+   a panel re-render. Returns false (with a toast) on failure. */
+async function saveProfileField(updates, okMsg) {
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), updates);
+  } catch (err) {
+    toast("সংরক্ষণ হয়নি: " + friendlyAuthError(err));
+    return false;
+  }
+  mergeOwnProfile(updates);
+  renderProfilePanel();
+  if (okMsg) toast(okMsg);
+  return true;
+}
+
+/* ---------- Generic info popup (AVACS "ℹ️ ..." style) ----------
+   One modal for the password-changed confirmation, the User ID
+   info, the "Apply new nick color" step and the "Nick already
+   exists" popup. Title / text / primary button are set by JS. */
+let infoModalPrimaryCb = null;
+function openInfoModal({ title, text, primaryLabel, onPrimary, closeLabel }) {
+  $("infoModalTitle").textContent = title || "ℹ️ Information";
+  $("infoModalText").textContent = text || "";
+  const primary = $("infoModalPrimary");
+  if (primaryLabel) {
+    primary.hidden = false;
+    primary.textContent = primaryLabel;
+    infoModalPrimaryCb = onPrimary || null;
+  } else {
+    primary.hidden = true;
+    infoModalPrimaryCb = null;
+  }
+  $("infoModalClose").textContent = closeLabel || "Close";
+  openModal("infoModal", { stack: true });
+}
+$("infoModalPrimary").addEventListener("click", () => {
+  const cb = infoModalPrimaryCb;
+  infoModalPrimaryCb = null;
+  closeTopModal();
+  if (cb) cb();
+});
+$("infoModalClose").addEventListener("click", () => { infoModalPrimaryCb = null; closeTopModal(); });
+
+/* ---------- Profile table ---------- */
+function genderLabel(g) {
+  return g === "male" ? "Male" : g === "female" ? "Female" : g === "other" ? "Other" : "যোগ করো";
+}
+function renderProfileTable() {
+  const el = $("profileTable");
+  if (!el || !state.user) return;
+  const p = myDoc();
+  if (!p) return;
+  const personalSummary = [p.firstName, p.lastName].filter(Boolean).join(" ") || (p.bio ? p.bio : "");
+  const rows = [
+    { field: "nick", label: "Nick", value: p.nickname || "" },
+    { field: "password", label: "Password", value: "********" },
+    { field: "gender", label: "Gender", value: genderLabel(p.gender) },
+    { field: "avatar", label: "Avatar", value: avatarName(p) || "None" },
+    { field: "nickcolor", label: "Nick color", value: p.nickColor
+      ? `<span class="pt-color-dot" style="background:${esc(p.nickColor)}"></span><span>${esc(p.nickColor)}</span>` : "Default", html: true },
+    { field: "personal", label: "Personal", value: personalSummary || "যোগ করো" },
+    { field: "city", label: "City", value: p.city || "যোগ করো" },
+    { field: "country", label: "Country/region", value: p.country || "যোগ করো" },
+    { field: "email", label: "E-mail", value: isRealEmail(p.email) ? p.email : "যোগ করো" },
+    { field: "userid", label: "User ID", value: String(p.brId ?? p.userId ?? "") }
+  ];
+  el.innerHTML = rows.map(r => `
+    <button type="button" class="profile-row" data-field="${r.field}">
+      <span class="sf-label">${r.label}</span>
+      <span class="sf-value">${r.html ? r.value : `<span>${esc(r.value)}</span>`}</span></button>`).join("");
+}
+$("profileTable").addEventListener("click", (e) => {
+  const row = e.target.closest(".profile-row");
+  if (!row || !state.user) return;
+  openProfileEditor(row.dataset.field);
+});
+$("profileTableClose").addEventListener("click", hidePanel);
+function openProfileEditor(field) {
+  if (!state.user || state.guest) return requireLogin();
+  if (field === "nick") editNick();
+  else if (field === "password") editPassword();
+  else if (field === "gender") openGenderModal();
+  else if (field === "avatar") openAvatarModal();
+  else if (field === "nickcolor") openColorInfo();
+  else if (field === "personal") openPersonalModal();
+  else if (field === "city") editCity();
+  else if (field === "country") openCountryModal();
+  else if (field === "email") editEmail();
+  else if (field === "userid") openInfoModal({ title: "ℹ️ Personal", text: "This is ID of your chat profile.", closeLabel: "Close" });
+}
+
+/* ---------- Nick change (AVACS) ----------
+   The name is moved, not duplicated: create the new claim first
+   (rules reject it if the name was just taken), update the profile,
+   then release the old claim. A claim that already exists with MY
+   uid means a previous attempt created it but died mid-move — the
+   move resumes instead of failing. A taken name shows the AVACS
+   "Nick already exists / Relogin" popup; Relogin signs out and
+   prefills the login with that name. A case-only change (Riad →
+   RIAD) needs no claim move at all. */
+function editNick() {
+  const me = myDoc();
+  openFieldDialog({ title: "Nick", type: "text", value: me.nickname || "", maxLength: 20, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (v) => {
+    closeTopModal();
+    const newNick = (v || "").trim();
+    if (!newNick) { toast("নাম লেখো।"); return; }
+    if (!validNickname(newNick)) { toast("নাম ৩-২০ অক্ষরের হতে হবে, @ বা / থাকা যাবে না।"); return; }
+    await changeNickname(newNick);
+  }});
+}
+async function changeNickname(newNick) {
+  const me = myDoc();
+  const oldNick = me.nickname || "";
+  const uid = state.user.uid;
+  if (newNick === oldNick) { toast("এটাই তোমার বর্তমান নাম।"); return; }
+  const newKey = newNick.toLowerCase(), oldKey = oldNick.toLowerCase();
+  try {
+    if (newKey !== oldKey) {
+      const snap = await getDoc(doc(db, "usernames", newKey));
+      if (snap.exists() && snap.data().uid !== uid) return showNickTaken(newNick);
+      if (!snap.exists()) {
+        await setDoc(doc(db, "usernames", newKey), {
+          uid, nickname: newNick, username: newKey,
+          email: me.email || await internalEmailFor(oldNick),
+          createdAt: serverTimestamp()
+        });
+      }
+    }
+    await updateDoc(doc(db, "users", uid), { nickname: newNick });
+    if (newKey !== oldKey) await deleteDoc(doc(db, "usernames", oldKey)).catch(() => {});
+    await updateProfile(auth.currentUser, { displayName: newNick }).catch(() => {});
+    mergeOwnProfile({ nickname: newNick });
+    renderProfilePanel();
+    toast("নাম বদলে গেছে।");
+  } catch (err) {
+    // A race (someone took the name after the check) surfaces as a
+    // refused claim create — re-check and show the AVACS popup then.
+    try {
+      const snap = await getDoc(doc(db, "usernames", newKey));
+      if (snap.exists() && snap.data().uid !== uid) return showNickTaken(newNick);
+    } catch (_) {}
+    toast("নাম বদলানো যায়নি: " + friendlyAuthError(err));
+  }
+}
+function showNickTaken(newNick) {
+  openInfoModal({
+    title: "❗ Nick already exists",
+    text: `Nick ${newNick} already exists. If this nick is yours - you can relogin`,
+    primaryLabel: "Relogin", closeLabel: "Cancel",
+    onPrimary: () => reloginAs(newNick)
+  });
+}
+async function reloginAs(nick) {
+  setOnline(false);
+  await signOut(auth).catch(() => {});
+  $("connectNickname").value = nick;
+  $("connectPassword").value = "";
+  showAuthForm("connectForm");
+  openAuthOverlay();
+}
+
+/* ---------- Password change (AVACS) ----------
+   Two sequential field dialogs — "Enter CURRENT password" first,
+   then "Enter NEW password" (both visible text, per v37) — then
+   the AVACS confirmation, which shows the new password in plain
+   text. Wrong current password → error toast, back to the start. */
+function editPassword() {
+  openFieldDialog({ title: "Enter CURRENT password", type: "text", maxLength: 100, okLabel: "Apply", cancelLabel: "Cancel", onOk: (cur) => {
+    closeTopModal();
+    if (!cur) { toast("বর্তমান পাসওয়ার্ড লেখো।"); return; }
+    openFieldDialog({ title: "Enter NEW password", type: "text", maxLength: 100, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (nw) => {
+      closeTopModal();
+      if (!nw || nw.length < 6) { toast("নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষর হতে হবে।"); return; }
+      try {
+        const cred = EmailAuthProvider.credential(myDoc().email, cur);
+        await reauthenticateWithCredential(state.user, cred);
+        await updatePassword(state.user, nw);
+        openInfoModal({ title: "ℹ️ Password changed", text: `Your password successfully changed to: ${nw}`, closeLabel: "Close" });
+      } catch (err) {
+        toast("পাসওয়ার্ড বদলানো যায়নি: " + friendlyAuthError(err));
+      }
+    }});
+  }});
+}
+
+/* ---------- Gender picker (AVACS) ----------
+   "Your gender" — "I am male" / "I am female" rows, Apply saves.
+   (AVACS offers only male/female here; the Settings select keeps
+   the extra "other / prefer not to say" choices.) */
+let genderPick = "";
+function openGenderModal() {
+  genderPick = myDoc().gender || "";
+  renderGenderOptions();
+  openModal("genderModal", { stack: true });
+}
+function renderGenderOptions() {
+  const opts = [
+    { value: "male", label: "I am male" },
+    { value: "female", label: "I am female" }
+  ];
+  $("genderOptions").innerHTML = opts.map(o =>
+    `<button type="button" class="search-opt ${genderPick === o.value ? "selected" : ""}" data-gender="${o.value}">${o.label}</button>`).join("");
+  $("genderOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+    genderPick = b.dataset.gender;
+    renderGenderOptions();
+  }));
+}
+$("genderApplyBtn").addEventListener("click", async () => {
+  if (!genderPick) { toast("একটা বেছে নাও।"); return; }
+  closeTopModal();
+  if (genderPick !== (myDoc().gender || "")) await saveProfileField({ gender: genderPick }, "লিঙ্গ সংরক্ষণ হয়েছে।");
+});
+
+/* ---------- Avatar picker (AVACS) ----------
+   A vertical LIST, one avatar per row (icon + name) — NOT a grid
+   (video 6: AVACS shows a list). "Remove avatar" is the first
+   row; OK saves the choice, Next flips the page (10 per page).
+   The chosen avatar shows before the name in chat rooms (same
+   12 name sites as the crown). */
+const AVATAR_PAGE_SIZE = 10;
+let avatarPage = 0, avatarSelected = null;
+function openAvatarModal() {
+  const me = myDoc();
+  avatarSelected = me.avatar || null;
+  const idx = (window.AVATARS || []).findIndex(a => a.key === avatarSelected);
+  avatarPage = idx >= 0 ? Math.floor(idx / AVATAR_PAGE_SIZE) : 0;
+  renderAvatarList();
+  openModal("avatarModal", { stack: true });
+}
+function renderAvatarList() {
+  const list = window.AVATARS || [];
+  const pages = Math.max(1, Math.ceil(list.length / AVATAR_PAGE_SIZE));
+  avatarPage = ((avatarPage % pages) + pages) % pages;
+  const page = list.slice(avatarPage * AVATAR_PAGE_SIZE, avatarPage * AVATAR_PAGE_SIZE + AVATAR_PAGE_SIZE);
+  let html = "";
+  if (avatarPage === 0) {
+    html += `<button type="button" class="avatar-row remove ${avatarSelected === null ? "selected" : ""}" data-key=""><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#e9e9e9" stroke="#9a9a9a"/><path d="M8 8l8 8M16 8l-8 8" stroke="#555" stroke-width="2" stroke-linecap="round"/></svg><span>Remove avatar</span></button>`;
+  }
+  html += page.map(a =>
+    `<button type="button" class="avatar-row ${avatarSelected === a.key ? "selected" : ""}" data-key="${a.key}"><span class="avatar-row-ic">${a.svg}</span><span>${esc(a.name)}</span></button>`).join("");
+  $("avatarList").innerHTML = html;
+  $("avatarList").querySelectorAll(".avatar-row").forEach(row => row.addEventListener("click", () => {
+    avatarSelected = row.dataset.key || null;
+    renderAvatarList();
+  }));
+}
+$("avatarOkBtn").addEventListener("click", async () => {
+  const cur = myDoc().avatar || null;
+  closeTopModal();
+  if (avatarSelected !== cur) await saveProfileField({ avatar: avatarSelected }, avatarSelected ? "Avatar বদলে গেছে।" : "Avatar সরানো হয়েছে।");
+});
+$("avatarNextBtn").addEventListener("click", () => { avatarPage++; renderAvatarList(); });
+
+/* ---------- Nick colour picker (AVACS) ----------
+   "Apply new nick color" info first (AVACS text, but NO $2.00
+   price — free in our app, no payment system), then "Choose color":
+   THREE VERTICAL R/G/B sliders with a tall preview column on the
+   right (video 6), a hex field with "by RGB", Apply / Default
+   colour / Cancel. The picked colour overrides the v30 hash
+   colour. */
+let colorDraft = "#000000";
+function openColorInfo() {
+  openInfoModal({
+    title: "ℹ️ Apply new nick color",
+    text: "You can change your nick default color showed in chatroom to some custom color.",
+    primaryLabel: "Apply", closeLabel: "Cancel",
+    onPrimary: () => openColorModal()
+  });
+}
+function hexToRgb(hex) {
+  const h = String(hex || "").replace("#", "");
+  return { r: parseInt(h.slice(0, 2), 16) || 0, g: parseInt(h.slice(2, 4), 16) || 0, b: parseInt(h.slice(4, 6), 16) || 0 };
+}
+function rgbToHex(r, g, b) {
+  return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function setColorInputs(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  $("colorR").value = r; $("colorG").value = g; $("colorB").value = b;
+  updateColorPreview();
+}
+function updateColorPreview() {
+  const r = +$("colorR").value, g = +$("colorG").value, b = +$("colorB").value;
+  colorDraft = rgbToHex(r, g, b);
+  $("colorRVal").textContent = r; $("colorGVal").textContent = g; $("colorBVal").textContent = b;
+  $("colorPreviewSwatch").style.background = colorDraft;
+  $("colorPreviewHex").textContent = colorDraft;
+  $("colorHexInput").value = colorDraft.slice(1);
+}
+function openColorModal() {
+  const me = myDoc();
+  const start = (me.nickColor && /^#[0-9a-fA-F]{6}$/.test(me.nickColor)) ? me.nickColor : colorOf(me);
+  setColorInputs(start);
+  openModal("colorModal", { stack: true });
+}
+["colorR", "colorG", "colorB"].forEach(id => $(id).addEventListener("input", updateColorPreview));
+$("colorByRgbBtn").addEventListener("click", () => {
+  const v = ($("colorHexInput").value || "").trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(v)) return toast("সঠিক RGB লেখো — যেমন 00FFCC।");
+  setColorInputs("#" + v.toUpperCase());
+});
+$("colorApplyBtn").addEventListener("click", async () => {
+  closeTopModal();
+  await saveProfileField({ nickColor: colorDraft }, "নামের রং বদলে গেছে।");
+});
+$("colorDefaultBtn").addEventListener("click", async () => {
+  closeTopModal();
+  await saveProfileField({ nickColor: null }, "ডিফল্ট রং ফিরিয়ে দেওয়া হয়েছে।");
+});
+$("colorCancelBtn").addEventListener("click", closeTopModal);
+
+/* ---------- Personal data (AVACS) ----------
+   Sub-table: First name, Last name, Birthday, Zodiac sign +
+   Chinese sign (derived from the birthday — shown, never edited;
+   "Sign unknown" until a birthday is set), About myself (the
+   existing `bio` field). */
+function openPersonalModal() {
+  renderPersonalRows();
+  openModal("personalModal", { stack: true });
+}
+function renderPersonalRows() {
+  const me = myDoc();
+  const bd = parseBirthday(me.birthday);
+  const rows = [
+    { key: "firstName", label: "First name", value: me.firstName || "", editable: true },
+    { key: "lastName", label: "Last name", value: me.lastName || "", editable: true },
+    { key: "birthday", label: "Birthday", value: me.birthday || "Date unknown", editable: true },
+    { key: "zodiac", label: "Zodiac sign", value: bd ? zodiacSign(bd.month, bd.day) : "Sign unknown", editable: false },
+    { key: "chinese", label: "Chinese sign", value: bd ? chineseSign(bd.year) : "Sign unknown", editable: false },
+    { key: "about", label: "About myself", value: me.bio || "", editable: true }
+  ];
+  $("personalRows").innerHTML = rows.map(r => `
+    <button type="button" class="search-form-row ${r.editable ? "" : "static"}" data-field="${r.key}">
+      <span class="sf-label">${r.label}</span><span class="sf-value">${esc(r.value)}</span></button>`).join("");
+  $("personalRows").querySelectorAll(".search-form-row[data-field]").forEach(row => row.addEventListener("click", () => {
+    const f = row.dataset.field;
+    if (f === "firstName") editPersonalText("firstName", "First name", myDoc().firstName || "", 40);
+    else if (f === "lastName") editPersonalText("lastName", "Last name", myDoc().lastName || "", 40);
+    else if (f === "birthday") openBirthdayModal();
+    else if (f === "about") editPersonalText("about", "About myself", myDoc().bio || "", 120);
+  }));
+}
+function editPersonalText(field, title, current, maxLength) {
+  openFieldDialog({ title, type: "text", value: current, maxLength, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (v) => {
+    closeTopModal();
+    const val = (v || "").trim();
+    if (field === "about") {
+      if (val !== (myDoc().bio || "")) await saveProfileField({ bio: val });
+    } else if (val !== (myDoc()[field] || "")) {
+      await saveProfileField({ [field]: val });
+    }
+    renderPersonalRows(); // the Personal modal sits underneath (stacked)
+  }});
+}
+function openBirthdayModal() {
+  $("birthdayInput").value = myDoc().birthday || "";
+  openModal("birthdayModal", { stack: true });
+}
+$("birthdayApplyBtn").addEventListener("click", async () => {
+  const v = $("birthdayInput").value;
+  if (v && !parseBirthday(v)) { toast("সঠিক জন্মতারিখ দাও।"); return; }
+  closeTopModal();
+  await saveProfileField({ birthday: v || null });
+  renderPersonalRows();
+});
+$("birthdayCancelBtn").addEventListener("click", closeTopModal);
+
+/* ---------- City (v33 field, now also from the profile table) ---------- */
+function editCity() {
+  const me = myDoc();
+  openFieldDialog({ title: "Your city", type: "text", value: me.city || "", maxLength: 60, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (v) => {
+    closeTopModal();
+    const val = (v || "").trim();
+    if (val !== (me.city || "")) await saveProfileField({ city: val });
+  }});
+}
+
+/* ---------- Country/region picker (AVACS) ----------
+   TWO steps in one modal (video 6): (1) a narrow "Choose first
+   letter" list of letter groups (A, B, C, D, E, F, G, H, I, J,
+   K, L, M, N, O, P, Q, R, S, T, U, V, Y, Z, W) — tap a group to
+   select it, Next opens its country list; (2) "Choose
+   country/region" — a scrollable list of that group's countries
+   (uppercase, like AVACS), tap to select, "Choose" to confirm,
+   "Next" for the next page (16 per page). The group opens on the
+   user's current country's group. */
+let countryGroup = "A", countrySelected = null, countryStep = 1, countryPage = 0;
+const COUNTRY_PAGE_SIZE = 16;
+function openCountryModal() {
+  const me = myDoc();
+  countrySelected = me.country || null;
+  countryGroup = (countrySelected && window.countryGroupOf(countrySelected)) || "A";
+  countryStep = 1; countryPage = 0;
+  renderCountryGroups();
+  renderCountryList();
+  updateCountryModalChrome();
+  openModal("countryModal", { stack: true });
+}
+function updateCountryModalChrome() {
+  $("countryModalTitle").textContent = countryStep === 1 ? "Choose first letter" : "Choose country/region";
+  $("countryGroups").hidden = countryStep !== 1;
+  $("countryList").hidden = countryStep !== 2;
+  $("countryChooseBtn").hidden = countryStep !== 2;
+  $("countryModal").classList.toggle("narrow", countryStep === 1);
+}
+function renderCountryGroups() {
+  $("countryGroups").innerHTML = (window.COUNTRY_GROUPS || []).map(g =>
+    `<button type="button" class="search-opt ${countryGroup === g.label ? "selected" : ""}" data-group="${esc(g.label)}">${esc(g.label)}</button>`).join("");
+  $("countryGroups").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+    const g = b.dataset.group;
+    if (countryGroup === g) { // tapping the selected group opens its list
+      countryStep = 2; countryPage = 0;
+      renderCountryList(); updateCountryModalChrome();
+      return;
+    }
+    countryGroup = g; countryPage = 0;
+    renderCountryGroups(); renderCountryList();
+  }));
+}
+function renderCountryList() {
+  const list = window.countriesInGroup(countryGroup);
+  const pages = Math.max(1, Math.ceil(list.length / COUNTRY_PAGE_SIZE));
+  countryPage = ((countryPage % pages) + pages) % pages;
+  const page = list.slice(countryPage * COUNTRY_PAGE_SIZE, countryPage * COUNTRY_PAGE_SIZE + COUNTRY_PAGE_SIZE);
+  $("countryList").innerHTML = page.map(c =>
+    `<li data-country="${esc(c)}" class="${countrySelected === c ? "selected" : ""}">${esc(c.toUpperCase())}</li>`).join("");
+  $("countryList").querySelectorAll("li[data-country]").forEach(el => el.addEventListener("click", () => {
+    countrySelected = el.dataset.country;
+    renderCountryList();
+  }));
+}
+$("countryChooseBtn").addEventListener("click", async () => {
+  if (!countrySelected) { toast("একটা দেশ বেছে নাও।"); return; }
+  closeTopModal();
+  await saveProfileField({ country: countrySelected });
+});
+$("countryNextBtn").addEventListener("click", () => {
+  if (countryStep === 1) {
+    countryStep = 2; countryPage = 0;
+    renderCountryList(); updateCountryModalChrome();
+  } else {
+    countryPage++;
+    renderCountryList();
+  }
+});
+
+/* ---------- E-mail (AVACS) ----------
+   Type an e-mail to add it, or clear the field to remove it.
+   Adding one changes the Firebase Auth e-mail too (so the login
+   lookup + the reset link both reach the real inbox); clearing it
+   puts the Auth e-mail back to the hidden br_<hash>@brlive.chat.
+   updateEmail needs a recent login — if the session is stale the
+   user is asked for the CURRENT password once, then the change
+   retries. The e-mail is validated (format) before anything runs. */
+function editEmail() {
+  const me = myDoc();
+  const current = isRealEmail(me.email) ? me.email : "";
+  openFieldDialog({ title: "E-mail", type: "text", value: current, maxLength: 100, okLabel: "Apply", cancelLabel: "Cancel", onOk: async (v) => {
+    closeTopModal();
+    await saveEmail(v);
+  }});
+}
+async function saveEmail(raw) {
+  const me = myDoc();
+  const current = me.email || "";
+  const target = (raw || "").trim();
+  if (target === current) { toast("ইমেইল আগের মতোই আছে।"); return; }
+  if (target && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) { toast("সঠিক ইমেইল লেখো।"); return; }
+  const authEmail = target || await internalEmailFor(me.nickname);
+  try {
+    await updateEmailWithReauth(authEmail);
+  } catch (err) {
+    if (err && err.code === "auth/email-already-in-use") {
+      toast("এই ইমেইল অন্য অ্যাকাউন্টে ব্যবহার হচ্ছে।");
+    } else {
+      toast("ইমেইল বদলানো যায়নি: " + friendlyAuthError(err));
+    }
+    return;
+  }
+  await saveProfileField({ email: authEmail }, target ? "ইমেইল সংরক্ষণ হয়েছে।" : "ইমেইল মুছে ফেলা হয়েছে।");
+}
+async function updateEmailWithReauth(targetEmail) {
+  try {
+    await updateEmail(auth.currentUser, targetEmail);
+  } catch (err) {
+    if (err && err.code === "auth/requires-recent-login") {
+      const pw = await askCurrentPassword();
+      if (pw == null) throw { code: "auth/requires-recent-login" };
+      const cred = EmailAuthProvider.credential(myDoc().email, pw);
+      await reauthenticateWithCredential(auth.currentUser, cred);
+      await updateEmail(auth.currentUser, targetEmail);
+    } else throw err;
+  }
+}
+/* Ask for the CURRENT password in a field dialog and wait for the
+   answer (null if the user cancels / closes it). The field-dialog
+   Cancel path has no callback, so a watcher resolves null when the
+   dialog disappears without an OK. */
+function askCurrentPassword() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; clearInterval(watch); resolve(v); };
+    openFieldDialog({ title: "Enter CURRENT password", type: "text", maxLength: 100, okLabel: "Apply", cancelLabel: "Cancel", onOk: (v) => {
+      closeTopModal();
+      finish(v || "");
+    }});
+    const watch = setInterval(() => {
+      if ($("fieldDialog").hidden) finish(null);
+    }, 150);
+  });
+}
 
 // Unread private messages: count unread (read == false) messages sent
 // by others across all my private chats. Shown on the Profile toolbar
@@ -1756,7 +2413,7 @@ async function renderLeaderboard() {
   const users = snap.docs.map(d => d.data()).filter(u => u.nickname); // skip placeholder docs
   $("leaderboardList").innerHTML = users.map((u, i) => {
     const medal = ["🥇", "🥈", "🥉"][i] || `${i + 1}.`;
-    return `<li>${medal} ${crownSvg(u)}<span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
+    return `<li>${medal} ${avatarSvg(u)}${crownSvg(u)}<span style="color:${colorOf(u)}; font-weight:700">${esc(u.nickname)}</span>
       <span class="uinfo">${esc(u.brId)}</span><span class="pts">${u[field] || 0} মেসেজ</span></li>`;
   }).join("") || "<li>এখনো কেউ মেসেজ পাঠায়নি।</li>";
 }
@@ -1898,7 +2555,7 @@ function renderAdminUserList() {
     const isMe = u.uid === state.user?.uid;
     const suspended = u.suspendedUntil && u.suspendedUntil.toDate
       && u.suspendedUntil.toDate() > new Date();
-    return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${crownSvg(u)}${esc(u.nickname)}</span>
+    return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}</span>
       <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${roleLabel(u.role)}${u.banned ? " • 🚫 ব্যানড" : ""}${suspended ? " • ⏸️ সাসপেন্ড" : ""} • ${isOnline(u) ? "🟢 অনলাইন" : "⚪ অফলাইন"} • যোগ: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
       <span style="margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end">
         <select class="role-select" data-role="${u.uid}" ${isMe || u.role === "admin" ? "disabled" : ""} title="রোল বদলাও">
