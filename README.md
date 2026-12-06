@@ -14,7 +14,7 @@ No fake users, no hardcoded messages — all data comes from Firebase (Auth + Fi
 - **লগইন (ক্লাসিক AVACS "Registration" পপআপ)** — চ্যাটের উপর ভেসে ওঠা গ্লসি পপআপ: "Your nick" + "Password", **Change** / **Enter** বাটন। নাম রেজিস্টার করা থাকলে আর পাসওয়ার্ড ঠিক হলে লগইন হবে। নাম না থাকলে পপআপ আসে — "New user? Nick 'X' is unknown. Are you new here?" — **Yes** চাপলে রেজিস্ট্রেশন (নিকনেম + পাসওয়ার্ড + কনফার্ম পাসওয়ার্ড), তারপর একবারের প্রোফাইল সাজানো (অ্যাভাটার, দেশ, লিঙ্গ, স্ট্যাটাস, সম্পর্কে); **No** চাপলে লগইন ফর্মেই থাকবে। পাসওয়ার্ড ভুল হলে "❗ Invalid password" পপআপ আসে — **To correct** (আবার লেখো) বা **Forgot password** (অ্যাডমিনের সাহায্য — আমাদের কোনো ইমেইল নেই, তাই পাসওয়ার্ড ইমেইলে পাঠানো যায় না)। "লগইন মনে রাখো" টিক দিলে লগইন থেকে যাবে। প্রত্যেকের স্থায়ী নম্বর ইউজার আইডি (প্রথমজন: 1, তারপর 2, 3... — যে আগে অ্যাকাউন্ট খুলবে তার আইডি আগে, BR ছাড়া শুধু নম্বর) — একই নামে দুজন আইডি খুলতে পারবে না (`usernames` কালেকশনে নাম ক্লেইম হয়)। পাসওয়ার্ড শুধু Firebase Auth-এ থাকে, Firestore-এ নয়।
 - **গেস্ট মোড (লগইন ছাড়াই চ্যাট দেখা)** — লগইন পপআপের **✕** চাপলে গেস্ট হিসেবে পাবলিক রুমের লাইভ চ্যাট দেখা যায়। মেসেজ পাঠাতে, প্রাইভেট চ্যাট করতে, বন্ধু বানাতে, রিপোর্ট করতে, রুম বানাতে বা লকড রুমে ঢুকতে হলে লগইন লাগবে — সেসব চাপলেই লগইন পপআপ খুলে যায়। উপরের **লগইন** বোতাম দিয়েও যেকোনো সময় লগইন করা যায়।
 - **প্রোফাইল** — ছবি, নিজের রঙ, লিঙ্গ, দেশ, বায়ো, স্ট্যাটাস
-- **৬টি পাবলিক রুম** — Lobby, আড্ডা, Bangladesh, Find Friends, Music, Sports
+- **রুম** — Community room (Room ID 1, মালিক Administrator) + ইউজারদের বানানো রুম। Chat rooms প্যানেলে উপরে ৩টা টপ রুম, নিচে ৭টা, Favourites (Where I am owner / moderator / Which I created), Public, Private, আর নিচে Find by Room ID। রুমের আইডি ১, ২, ৩... সিরিয়াল অনুযায়ী যায় (যে আগে রুম খুলবে তার আইডি আগে)
 - **নিজের রুম** — পাবলিক বা পাসওয়ার্ড-লকড রুম বানানো যায়
 - **লাইভ রুম চ্যাট** — ক্লাসিক AVACS স্টাইল: ধূসর ব্যাকগ্রাউন্ড, ফ্ল্যাট লগ, নাম নিজের রঙে, সিস্টেম লাইন যেমন `Riad [moved to room 'আড্ডা']`
 - **প্রাইভেট ১:১ চ্যাট** — বাবল স্টাইল, রিড রিসিপ্ট (✓ / ✓✓), টাইপিং ইন্ডিকেটর
@@ -53,7 +53,7 @@ br-live-chat/
 | Collection | কাজ |
 |---|---|
 | `users` | প্রোফাইল: nickname, brId, color, gender, country, bio, status, role, banned, messageCount... |
-| `rooms` | রুম: name, nameBn, category, desc, locked, passwordHash, ownerId |
+| `rooms` | রুম: roomId (১, ২, ৩... সিরিয়াল নম্বর), name, desc, locked, passwordHash, ownerId, creatorId, moderators, language, type |
 | `messages` | রুমের মেসেজ: roomId, senderId, text / imageUrl, type, roomPublic |
 | `privateChats` | প্রাইভেট চ্যাট: members[uid, uid], lastMessage |
 | `privateChats/{id}/messages` | প্রাইভেট মেসেজ: senderId, text, read |
@@ -62,7 +62,7 @@ br-live-chat/
 | `reports` | reporterId, targetId, reason, status |
 | `announcements` | text, authorId |
 | `usernames` | নামের দাবি: doc id = ছোট হাতের নিকনেম, fields: uid, nickname, email |
-| `meta/counters` | ইউজার আইডি কাউন্টার (userCount) |
+| `meta/counters` | ইউজার আইডি কাউন্টার (userCount) + রুম আইডি কাউন্টার (roomCount) |
 | `meta/adminClaim` | প্রথম অ্যাডমিনের একবারের দাবি (uid) |
 | `typing` | রুমে কে লিখছে (ephemeral) |
 
@@ -81,7 +81,7 @@ The first account to register (User ID **1**) is the admin. When the admin logs 
 - **ইউজার মুছে ফেলা** — প্রোফাইল, নামের দাবি (`usernames`) আর তার রিপোর্টগুলো মুছে যায়। ⚠️ তবে Firebase-এর লগইন অ্যাকাউন্ট (Auth) ব্রাউজার থেকে মোছা যায় না — তাই ইউজার মোছার পর Firebase Console → **Authentication → Users** থেকে সেই অ্যাকাউন্টটাও মুছে দিতে হবে, নাহলে একই নামে আবার অ্যাকাউন্ট খোলা যাবে না।
 - **রিপোর্ট দেখা ও সমাধান** — খোলা রিপোর্টগুলো দেখা, সমাধান করা বা মুছে ফেলা যায়।
 - **ঘোষণা দেওয়া ও মোছা** — ঘোষণা সবার উপরে ব্যানারে দেখায়; পুরোনো ঘোষণা তালিকা থেকে মোছা যায়।
-- **রুম মোছা** — ইউজারদের বানানো রুম মোছা যায় (৬টি বিল্ট-ইন রুম মোছা যায় না)।
+- **রুম মোছা** — যেকোনো রুম মোছা যায় (Community room সহ)।
 
 ## 📊 Google Sheets-এ ইউজার তালিকা / Export users to Google Sheets
 
