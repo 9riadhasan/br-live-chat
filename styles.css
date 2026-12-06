@@ -1305,3 +1305,18 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .avacs-dialog input[type="date"]:focus {
   border-color: #f5820d; box-shadow: 0 0 0 3px rgba(245, 130, 13, .3); outline: none;
 }
+
+/* ---------- v39: the panel X closes the panel on desktop too ---------- */
+/* The hide rule used to live ONLY inside the max-width:900px drawer
+   block (~line 768), so on desktop widths the panel X (panelClose)
+   and the profile-table X (profileTableClose) were dead buttons.
+   Desktop: drop the panel from the grid (display:none) and let the
+   chat column expand to fill the space. Scoped to min-width:901px
+   ON PURPOSE — below 900px the panel is a fixed drawer and its
+   slide-out transform/visibility rule still owns the hiding, so the
+   mobile drawer behaviour is untouched. (A truly global display:none
+   would kill the mobile slide-out transition.) */
+@media (min-width: 901px) {
+  #panel[hidden-panel] { display: none; }
+  #appView .layout:has(#panel[hidden-panel]) { grid-template-columns: 258px minmax(0, 1fr); }
+}
