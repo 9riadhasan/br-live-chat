@@ -1405,3 +1405,63 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    results grid: name | M/F | language). */
 .search-results-list .sr-nick svg { vertical-align: -2px; margin-right: 5px; color: #666; }
 .search-results-list li.selected .sr-nick svg { color: #666; }
+
+/* ============================================================
+   v51 — AVACS COMMUNITY (video 10). The Community menu + its
+   sub-views reuse the lav-modal card (lavender header + X, white
+   rows, mid-grey hanging pills) and the v49/v50 text design
+   (18px bold black names, Roboto-first stack). Selected rows in
+   THESE popups ARE blue (AVACS shows a blue selection here —
+   unlike the rooms panel, which has none by design).
+   ============================================================ */
+.community-modal { font-family: "Roboto", "Segoe UI", Arial, "Hind Siliguri", "Noto Sans Bengali", sans-serif; }
+/* Community box lists (Contacts book / Incoming / Outgoing /
+   Invitations / Ignore-list): rows are name | date | status-or-
+   preview, 18px bold black names like the rooms panel. */
+.cb-list { list-style: none; max-height: 320px; overflow-y: auto; }
+.cb-list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
+  padding: 9px 10px; border: 1px solid #e3e3e3; border-radius: 8px; margin-bottom: 4px;
+  cursor: pointer; background: #fff; font-size: 15px;
+}
+.cb-list li:hover { background: #f0f0f0; }
+.cb-list li.selected {
+  background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-color: #1e4fa8;
+}
+.cb-list li.selected .uname { color: #fff !important; }
+.cb-list li.selected .cb-date, .cb-list li.selected .cb-preview { color: #e8efff; }
+.cb-list li.selected .cb-status.off { color: #dfe9ff; }
+.cb-list li.selected .cb-status.on { color: #d2ffd2; }
+.cb-list li.empty {
+  display: block; text-align: center; color: #777; font-weight: 600;
+  padding: 22px 10px; cursor: default; line-height: 1.5;
+}
+.cb-list .uname {
+  font-weight: 700; font-size: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: center; gap: 3px; min-width: 0;
+}
+/* Name cell of the Contacts / Ignore rows: gender symbol + avatar
+   + crown + name in one flex cell (a single grid child). */
+.cb-name { display: flex; align-items: center; gap: 3px; min-width: 0; }
+.cb-name .uname { flex: 1; min-width: 0; }
+.cb-list .uname .user-avatar { flex: none; }
+/* Gender symbol before the name (AVACS: blue ♂ / pink ♀). */
+.cb-gender { font-weight: 800; font-size: 17px; flex: none; }
+.cb-gender.male { color: #1e88e5; }
+.cb-gender.female { color: #ed57ac; }
+.cb-date { font-size: 14px; font-weight: 700; color: #333; white-space: nowrap; }
+.cb-status { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.cb-status.off { color: #1e88e5; }
+.cb-status.on { color: #00a400; }
+/* DM preview (right column of the Incoming/Outgoing rows): grey,
+   truncated to one line. */
+.cb-preview {
+  font-size: 13px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 130px; grid-column: 1 / -1; margin-top: -4px;
+}
+/* DM message view: the message text on white, roomy like AVACS. */
+.cb-view-text {
+  background: #fff; border: 1px solid #e3e3e3; border-radius: 8px;
+  padding: 14px 12px; font-size: 16px; line-height: 1.5; color: #222;
+  min-height: 64px; white-space: pre-wrap; word-break: break-word;
+}
