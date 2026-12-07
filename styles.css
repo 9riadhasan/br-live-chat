@@ -740,6 +740,13 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .dm-log .bubble.mine { background: var(--pink-soft); align-self: flex-end; }
 .dm-log .bubble .time { display: block; font-size: 10px; color: #999; text-align: right; margin-top: 2px; }
 .dm-log .bubble img { max-width: 100%; border-radius: 8px; }
+/* v54: Private messages color — a bought black background for the
+   sender's DM bubbles (3 days). The text is forced white so any
+   chat colour stays readable on black. */
+.dm-log .bubble.pm-black { background: #000; }
+.dm-log .bubble.pm-black span { color: #fff !important; }
+.dm-log .bubble.pm-black .time { color: #bbb; }
+#dmViewText.pm-black { background: #000; color: #fff; }
 
 .toast {
   position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
