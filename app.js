@@ -108,6 +108,15 @@ const state = {
   inviteSel: null,      // v51: selected invitation id
   ignoreSel: null,      // v51: selected ignored uid in the Ignore-list
   dmPruneAt: 0,         // v51: last DM-box prune (throttled, at most once a minute)
+  purseSel: "transfers", // v54: selected item in the Purse menu
+  pursePruneAt: 0,      // v54: last purse-history prune (throttled, at most once a minute)
+  newsItems: [],        // v54: active news (done == false), oldest first
+  newsShowingId: null,  // v54: news currently in the headline strip
+  newsShowingText: "",  // v54: text of the news currently in the strip
+  newsShowingUntil: 0,  // v54: when the current show ends (ms)
+  invisSel: "2h",       // v54: selected invisibility period
+  roomBgRoom: null,     // v54: room whose background is being changed
+  purseTransferPeer: null, // v54: peer of the Transfer from purse dialog
 };
 
 /* ---------- Small helpers ---------- */
@@ -400,6 +409,7 @@ function showView(name) {
   if (name === "profile") renderProfilePanel();
   if (name === "rooms") renderRoomsPanel(); // v48: the Chat rooms panel re-renders its live values on open
   if (name === "settings") renderSettingsTable(); // v45: the Settings table re-renders its live values on open
+  if (name === "purse") renderPurseMenu(); // v54: the Purse menu re-renders its live values (balance) on open
 }
 
 /* On phones the right panel is a drawer over the chat. It has no
@@ -622,6 +632,7 @@ async function register(nickname, password) {
       banned: false, suspendedUntil: null,
       online: true, lastSeen: serverTimestamp(),
       messageCount: 0, weekCount: 0, monthCount: 0,
+      purseBalance: 0, invisibleUntil: null, pmColorUntil: null, // v54: purse starts at $0.00 (admin gives coins); no invisibility / PM colour
       createdAt: serverTimestamp()
     };
     step = "Profile creation";
@@ -756,6 +767,9 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) setO
    lastSeen (old data) fall back to the stored flag. */
 function isOnline(u) {
   if (!u || !u.online) return false;
+  // v54: invisibility mode — the user looks offline to everyone
+  // (their own client still heartbeats; only the VISIBILITY hides).
+  if (isInvisible(u)) return false;
   const seen = tsToDate(u.lastSeen);
   if (!seen) return true;
   return Date.now() - seen.getTime() < 300_000;
@@ -796,6 +810,7 @@ function subscribeLive() {
   subscribeRooms();
   subscribeUsers();
   subscribeAnnouncements();
+  subscribeNews(); // v54: headline news (the strip rotation)
   // NOTE: subscribeDmBadge() is NOT here — it is auth-dependent (its
   // listener dies on sign-out), so enterApp() calls it on every login.
 }
@@ -1339,6 +1354,13 @@ function subscribeRooms() {
   onSnapshot(query(collection(db, "rooms"), orderBy("createdAt")), (snap) => {
     state.roomsLoaded = true; // v48: joinDefaultRoom waits for this, not for a room count
     state.rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // v54: keep the current room's live doc (its background colour
+    // can change while I am in it) and re-apply the background.
+    if (state.currentRoomId) {
+      const cur = state.rooms.find(r => r.id === state.currentRoomId);
+      if (cur) state.currentRoom = cur;
+    }
+    applyRoomBackground();
     renderRoomsPanel(); // v49: the sidebar room list is gone — the panel is the only room list
   }, (err) => {
     console.error("rooms listener:", err);
@@ -1437,6 +1459,7 @@ async function joinRoom(roomId, initial = false) {
   const prevId = state.lastRoomId;
   state.currentRoomId = roomId;
   state.currentRoom = room;
+  applyRoomBackground(); // v54: the room's background colour (if its owner set one)
   // v48: track which room I am in (powers "Who in the room" + the
   // M/F counts in the rooms panel). One write per join; guests have
   // no profile doc, so they are not tracked (and not counted).
@@ -1819,6 +1842,7 @@ async function joinDefaultRoom(initial = true) {
 }
 function renderEmptyRoomState() {
   if (state.unsubMessages) { state.unsubMessages(); state.unsubMessages = null; }
+  $("chatLog").style.background = ""; // v54: no room, no background colour
   $("chatLog").innerHTML = `<div class="empty-room">No rooms yet. Open Chat rooms to create the first room.</div>`;
   updateTopStrip();
 }
@@ -2370,6 +2394,8 @@ function openDmMessageView(kind, m) {
   state.dmViewMsg = { kind, msg: m, peer };
   $("dmViewTitle").textContent = `${peer.nickname} - ${timeAgo(m.createdAt)} ago`;
   $("dmViewText").textContent = m.text || "";
+  // v54: the sender's bought black PM colour shows here too.
+  $("dmViewText").classList.toggle("pm-black", pmColorActive(state.usersById[m.senderId]));
   openModal("dmViewModal", { stack: true });
 }
 $("dmViewReplyBtn").addEventListener("click", async () => {
@@ -2956,6 +2982,7 @@ const SEARCH_PROFILE_ACTIONS = [
   { id: "info", label: "Information" },
   { id: "contacts", label: "Add to Contacts book" },
   { id: "invite", label: "Invite to room" },
+  { id: "transfer", label: "Transfer from purse" }, // v54: send coins from my purse
   { id: "ignore", label: "Add to ignore-list" }
 ];
 function searchProfileActionLabel(a, u) {
@@ -3006,10 +3033,508 @@ async function runSearchProfileAction(action, u) {
   } else if (action === "invite") {
     if (requireLogin()) return;
     await inviteToRoom(u); // toasts the result (sent / blocked / already there)
+  } else if (action === "transfer") {
+    if (requireLogin()) return;
+    openPurseTransfer(u); // v54: send coins from my purse
   } else if (action === "ignore") {
     if (requireLogin()) return;
     if (await toggleIgnore(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
   }
+}
+
+/* ============================================================
+   v54 — PURSE AND SERVICES (Riad 2026-12-07 ~14:43–14:46, video 11)
+   AVACS Purse menu, but ONLY the 7 items Riad chose, in AVACS
+   order: Transfers to/from user, Purse services history, Amount
+   in purse, Add news, Invisibility mode, Change room background,
+   Private messages color. NOT built: Statistics, Merchants,
+   Roulette, Lottery, Bonusolizator, Post announcement, Vote for
+   room, I'm Super-Moderator!, Doorman, My gifts, Via SMS payments,
+   room background IMAGE (needs Storage/Blaze — declined), SM
+   powers (deferred — Riad gives that work later).
+   Balance: `purseBalance` on the users doc (default $0.00). The
+   ADMIN gives coins (Riad's decision) — no free starting balance.
+   A user may only DECREASE their own balance (rules enforce it);
+   the admin may set any value. Purchases run in a transaction
+   (balance check + deduction + effect, atomic). Both histories
+   are kept 1 MONTH, then auto-deleted (prune on open, throttled).
+   The menu is direct-tap (v53) with a Choose pill, like Community.
+   ============================================================ */
+const PURSE_MENU = [
+  { id: "transfers", label: "Transfers to/from user" },
+  { id: "services", label: "Purse services history" },
+  { id: "amount", label: "Amount in purse" },
+  { id: "news", label: "Add news" },
+  { id: "invis", label: "Invisibility mode" },
+  { id: "roombg", label: "Change room background" },
+  { id: "pmcolor", label: "Private messages color" },
+];
+/* AVACS invisibility prices, exactly as in video 11. */
+const INVIS_PERIODS = [
+  { id: "2h", label: "2 hours", hours: 2, price: 0.20 },
+  { id: "1d", label: "1 day", hours: 24, price: 5.00 },
+  { id: "1w", label: "1 week", hours: 24 * 7, price: 20.00 },
+  { id: "1m", label: "1 month", hours: 24 * 30, price: 50.00 },
+  { id: "6m", label: "6 months", hours: 24 * 30 * 6, price: 200.00 },
+  { id: "1y", label: "1 year", hours: 24 * 365, price: 300.00 },
+];
+const PURSE_NEWS_SHOWS = 7;              // each news item shows 7 times
+const PURSE_NEWS_GAP_MS = 17 * 60 * 1000; // 17 minutes between shows
+const PURSE_NEWS_SHOW_MS = 60_000;        // one show lasts ~1 minute
+const PURSE_HISTORY_MS = 30 * 24 * 60 * 60 * 1000; // histories kept 1 month
+const PM_COLOR_DAYS = 3;
+const PM_COLOR_PRICE = 2.00;
+const ROOM_BG_PRICE = 1.00;
+
+function fmtMoney(n) { return "$" + (Number(n) || 0).toFixed(2); }
+function purseBalanceOf(p) { return (p && typeof p.purseBalance === "number") ? p.purseBalance : 0; }
+function roundCents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+/* Invisibility: `invisibleUntil` in the future. isOnline() checks
+   this, so an invisible user drops out of the M/F counts, "Who in
+   the room", the Contacts book status and profile Status at once. */
+function isInvisible(u) { const t = tsToDate(u && u.invisibleUntil); return !!t && t.getTime() > Date.now(); }
+function pmColorActive(u) { const t = tsToDate(u && u.pmColorUntil); return !!t && t.getTime() > Date.now(); }
+/* AVACS "No needed amount" popup (video 11): "Your amount in purse
+   is not enough. Needed amount $X, you have only $Y". */
+function showNotEnough(needed) {
+  const have = purseBalanceOf(myDoc());
+  openInfoModal({ title: "No needed amount", text: `Your amount in purse is not enough. Needed amount ${fmtMoney(needed)}, you have only ${fmtMoney(have)}`, closeLabel: "Close" });
+}
+/* Log a service use in MY Purse services history (a purchase is
+   negative, an admin grant positive). Best-effort: the purchase
+   itself already succeeded, so a failed log never blocks it. */
+async function logPurseService(kind, label, amount) {
+  try {
+    await addDoc(collection(db, "purseServices"), {
+      uid: state.user.uid, kind, label, amount: roundCents(amount), createdAt: serverTimestamp()
+    });
+  } catch (_) { /* best-effort */ }
+}
+/* Buy a purse service: balance check + deduction + effect in ONE
+   transaction, so the money can never be deducted without the
+   effect (or the effect given without payment). `userEffect` is
+   written onto MY users doc with the deduction; `txWrites` (optional)
+   writes anything else in the same transaction (the room doc for a
+   background change). Returns false (with a toast/popup) when the
+   balance is too low or the write fails. */
+async function buyPurseService(price, userEffect, txWrites, logKind, logLabel) {
+  const me = myDoc();
+  if (purseBalanceOf(me) < price - 1e-9) { showNotEnough(price); return false; }
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(doc(db, "users", state.user.uid));
+      const bal = snap.exists() && typeof snap.data().purseBalance === "number" ? snap.data().purseBalance : 0;
+      if (bal < price - 1e-9) throw { code: "not-enough" };
+      tx.update(doc(db, "users", state.user.uid), { ...(userEffect || {}), purseBalance: roundCents(bal - price) });
+      if (txWrites) await txWrites(tx);
+    });
+  } catch (err) {
+    if (err && err.code === "not-enough") { showNotEnough(price); return false; }
+    toast("Could not be saved: " + friendlyAuthError(err));
+    return false;
+  }
+  mergeOwnProfile({ ...(userEffect || {}), purseBalance: roundCents(purseBalanceOf(me) - price) });
+  await logPurseService(logKind, logLabel, -price);
+  renderPurseMenu();
+  return true;
+}
+
+/* ---------- Purse menu (two-column table, like Settings) ---------- */
+/* The Amount row shows the live balance; Invisibility / PM colour
+   show "Active" while bought, else "Choose" like the other services. */
+function purseMenuValue(item) {
+  const me = myDoc();
+  if (item === "amount") return fmtMoney(purseBalanceOf(me));
+  if (item === "invis") return isInvisible(me) ? "Active" : "Choose";
+  if (item === "pmcolor") return pmColorActive(me) ? "Active" : "Choose";
+  if (item === "transfers" || item === "services") return "";
+  return "Choose";
+}
+function renderPurseMenu() {
+  state.purseSel = state.purseSel || "transfers";
+  $("purseTable").innerHTML = PURSE_MENU.map(m => `
+    <button type="button" class="profile-row ${state.purseSel === m.id ? "selected" : ""}" data-purse="${m.id}">
+      <span class="sf-label">${esc(m.label)}</span><span class="sf-value">${esc(purseMenuValue(m.id))}</span></button>`).join("");
+  $("purseTable").querySelectorAll(".profile-row").forEach(row => row.addEventListener("click", () => {
+    state.purseSel = row.dataset.purse;
+    renderPurseMenu(); // refresh the highlight, then open (v53.1: re-render keeps highlight in sync)
+    openPurseItem(state.purseSel);
+  }));
+}
+$("purseChooseBtn").addEventListener("click", () => openPurseItem(state.purseSel || "transfers"));
+function openPurseItem(item) {
+  if (requireLogin()) return; // all 7 purse items need an account
+  if (item === "transfers") openPurseTransfers();
+  else if (item === "services") openPurseServices();
+  else if (item === "amount") openInfoModal({ title: "About purse", text: `There is ${fmtMoney(purseBalanceOf(myDoc()))} in your purse.`, closeLabel: "Close" });
+  else if (item === "news") openPurseNews();
+  else if (item === "invis") openPurseInvis();
+  else if (item === "roombg") openPurseRoomList();
+  else if (item === "pmcolor") openPursePmColor();
+}
+
+/* ---------- Purse histories: 1-month auto-delete ---------- */
+/* Prune on open, throttled to once a minute (like the DM prune).
+   A doc whose createdAt is still a pending serverTimestamp has no
+   readable date — never delete those. Silent and best-effort. */
+async function prunePurseHistory() {
+  if (!state.user) return;
+  if (state.pursePruneAt && Date.now() - state.pursePruneAt < 60_000) return;
+  state.pursePruneAt = Date.now();
+  const cutoff = Date.now() - PURSE_HISTORY_MS;
+  const del = async (ref) => { try { await deleteDoc(ref); } catch (_) {} };
+  try {
+    const svc = await getDocs(query(collection(db, "purseServices"), where("uid", "==", state.user.uid)));
+    for (const d of svc.docs) {
+      const t = tsToDate(d.data().createdAt);
+      if (t && t.getTime() < cutoff) await del(d.ref);
+    }
+    const [outQ, inQ] = await Promise.all([
+      getDocs(query(collection(db, "purseTransfers"), where("fromUid", "==", state.user.uid))),
+      getDocs(query(collection(db, "purseTransfers"), where("toUid", "==", state.user.uid)))
+    ]);
+    const seen = new Set();
+    for (const d of [...outQ.docs, ...inQ.docs]) {
+      if (seen.has(d.id)) continue; seen.add(d.id);
+      const t = tsToDate(d.data().createdAt);
+      if (t && t.getTime() < cutoff) await del(d.ref);
+    }
+  } catch (_) { /* best-effort prune, never blocks the list */ }
+}
+
+/* ---------- Transfers to/from user ---------- */
+async function openPurseTransfers() {
+  $("purseTransfersList").innerHTML = `<li class="empty">Loading...</li>`;
+  openModal("purseTransfersModal", { stack: true });
+  try {
+    await prunePurseHistory();
+    const [outQ, inQ] = await Promise.all([
+      getDocs(query(collection(db, "purseTransfers"), where("fromUid", "==", state.user.uid))),
+      getDocs(query(collection(db, "purseTransfers"), where("toUid", "==", state.user.uid)))
+    ]);
+    const seen = new Set();
+    const all = [...outQ.docs, ...inQ.docs]
+      .filter(d => { if (seen.has(d.id)) return false; seen.add(d.id); return true; })
+      .map(d => ({ id: d.id, ...d.data() }));
+    all.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    $("purseTransfersList").innerHTML = all.slice(0, 50).map(t => {
+      const sent = t.fromUid === state.user.uid;
+      const other = sent
+        ? (state.usersById[t.toUid]?.nickname || t.toNick || t.toUid)
+        : (state.usersById[t.fromUid]?.nickname || t.fromNick || t.fromUid);
+      return `<li><span class="cb-name"><span class="uname">${sent ? "Sent to " : "Received from "}${esc(other)}</span></span>
+        <span class="cb-date">${esc(fmtShortDate(t.createdAt))}</span>
+        <span class="cb-status ${sent ? "off" : "on"}">${sent ? "-" : "+"}${fmtMoney(t.amount)}</span></li>`;
+    }).join("") || `<li class="empty">No purse transactions</li>`;
+  } catch (e) {
+    $("purseTransfersList").innerHTML = `<li class="empty">Could not be loaded.</li>`;
+    toast("Transfers could not be loaded: " + (e.code || e.message));
+  }
+}
+$("purseTransfersCloseBtn").addEventListener("click", closeTopModal);
+
+/* ---------- Purse services history ---------- */
+async function openPurseServices() {
+  $("purseServicesList").innerHTML = `<li class="empty">Loading...</li>`;
+  openModal("purseServicesModal", { stack: true });
+  try {
+    await prunePurseHistory();
+    const snap = await getDocs(query(collection(db, "purseServices"), where("uid", "==", state.user.uid)));
+    const all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    all.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    $("purseServicesList").innerHTML = all.slice(0, 50).map(s => `
+      <li><span class="cb-name"><span class="uname">${esc(s.label || s.kind || "")}</span></span>
+        <span class="cb-date">${esc(fmtShortDate(s.createdAt))}</span>
+        <span class="cb-status ${(s.amount || 0) >= 0 ? "on" : "off"}">${(s.amount || 0) >= 0 ? "+" : "-"}${fmtMoney(Math.abs(s.amount || 0))}</span></li>`).join("")
+      || `<li class="empty">No purse transactions</li>`;
+  } catch (e) {
+    $("purseServicesList").innerHTML = `<li class="empty">Could not be loaded.</li>`;
+    toast("Services history could not be loaded: " + (e.code || e.message));
+  }
+}
+$("purseServicesCloseBtn").addEventListener("click", closeTopModal);
+
+/* ---------- Transfer from purse (user popup) ---------- */
+/* The transfer is ONE transaction — record + my balance down +
+   their balance up, all or nothing — so it can never half-finish.
+   (A rollback is impossible under the spend-only rules: a user may
+   never increase their own balance, so the money could not be given
+   back after a failed credit. The transaction removes the need for
+   one.) The recipient's increase is allowed by the rules only as
+   an increase of purseBalance alone (v54). */
+function openPurseTransfer(u) {
+  state.purseTransferPeer = u;
+  $("purseTransferTo").textContent = `Transfer to ${u.nickname} — your balance: ${fmtMoney(purseBalanceOf(myDoc()))}`;
+  $("purseTransferAmount").value = "";
+  openModal("purseTransferModal", { stack: true });
+  setTimeout(() => $("purseTransferAmount").focus(), 50);
+}
+$("purseTransferSendBtn").addEventListener("click", async () => {
+  const peer = state.purseTransferPeer;
+  if (!peer || peer.uid === state.user?.uid) return;
+  const amount = roundCents(parseFloat(($("purseTransferAmount").value || "").trim()));
+  if (!amount || amount <= 0) return toast("Enter an amount.");
+  const me = myDoc();
+  if (purseBalanceOf(me) < amount - 1e-9) { showNotEnough(amount); return; }
+  const transferId = `${state.user.uid}_${peer.uid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    await runTransaction(db, async (tx) => {
+      const meSnap = await tx.get(doc(db, "users", state.user.uid));
+      const peerSnap = await tx.get(doc(db, "users", peer.uid));
+      const bal = meSnap.exists() && typeof meSnap.data().purseBalance === "number" ? meSnap.data().purseBalance : 0;
+      const peerBal = peerSnap.exists() && typeof peerSnap.data().purseBalance === "number" ? peerSnap.data().purseBalance : 0;
+      if (bal < amount - 1e-9) throw { code: "not-enough" };
+      tx.set(doc(db, "purseTransfers", transferId), {
+        fromUid: state.user.uid, fromNick: me.nickname || "",
+        toUid: peer.uid, toNick: peer.nickname || "",
+        amount, createdAt: serverTimestamp()
+      });
+      tx.update(doc(db, "users", state.user.uid), { purseBalance: roundCents(bal - amount) });
+      tx.update(doc(db, "users", peer.uid), { purseBalance: roundCents(peerBal + amount) });
+    });
+  } catch (err) {
+    if (err && err.code === "not-enough") { showNotEnough(amount); return; }
+    toast("Transfer could not be sent: " + friendlyAuthError(err));
+    return;
+  }
+  mergeOwnProfile({ purseBalance: roundCents(purseBalanceOf(me) - amount) });
+  if (state.usersById[peer.uid]) state.usersById[peer.uid] = { ...state.usersById[peer.uid], purseBalance: roundCents(purseBalanceOf(state.usersById[peer.uid]) + amount) };
+  $("purseTransferAmount").value = "";
+  closeTopModal();
+  openInfoModal({ title: "Transfer sent", text: `${fmtMoney(amount)} sent to ${peer.nickname}.`, closeLabel: "OK" });
+  renderPurseMenu();
+});
+$("purseTransferCancelBtn").addEventListener("click", closeTopModal);
+
+/* ---------- Add news (headline) ---------- */
+/* News is FREE (Riad gave no price). Anyone signed in may add it.
+   It shows in the green headline strip in serial order (FIFO),
+   7 times, 17 minutes apart — see subscribeNews / rotateNews. */
+function openPurseNews() {
+  $("purseNewsInput").value = "";
+  openModal("purseNewsModal", { stack: true });
+  setTimeout(() => $("purseNewsInput").focus(), 50);
+}
+$("purseNewsFromPurseBtn").addEventListener("click", async () => {
+  const text = $("purseNewsInput").value.trim();
+  if (!text) return;
+  if (text.length > 200) return toast("News is too long (max 200 characters).");
+  try {
+    await addDoc(collection(db, "purseNews"), {
+      text, authorId: state.user.uid, authorNick: (myDoc() || {}).nickname || "",
+      createdAt: serverTimestamp(), showCount: 0, lastShownAt: null, done: false
+    });
+  } catch (e) {
+    toast("News could not be added: " + (e.code || e.message));
+    return;
+  }
+  await logPurseService("news", `Add news — "${text.slice(0, 40)}${text.length > 40 ? "…" : ""}"`, 0);
+  $("purseNewsInput").value = "";
+  closeTopModal();
+  toast("News added. It will show in the headline 7 times.");
+});
+$("purseNewsSmileyBtn").addEventListener("click", () => {
+  smileyInsertTarget = "purseNewsInput";
+  smileyReturnModal = "purseNewsModal";
+  openModal("smileyModal");
+});
+/* One live query (done == false, sorted client-side — no composite
+   index needed); the rotation itself is local (a 60s timer, no
+   Firestore reads). Only a due show writes, and only once. */
+function subscribeNews() {
+  onSnapshot(query(collection(db, "purseNews"), where("done", "==", false)), (snap) => {
+    state.newsItems = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    state.newsItems.sort((a, b) => tsMs(a.createdAt) - tsMs(b.createdAt)); // FIFO, serial order
+    rotateNews();
+  });
+}
+function nextNewsDue() {
+  const now = Date.now();
+  return (state.newsItems || []).find(n =>
+    (n.showCount || 0) < PURSE_NEWS_SHOWS &&
+    (!n.lastShownAt || now - tsMs(n.lastShownAt) >= PURSE_NEWS_GAP_MS));
+}
+async function rotateNews() {
+  const now = Date.now();
+  // The current show runs until newsShowingUntil; while it runs, keep it.
+  if (state.newsShowingId && now < state.newsShowingUntil) return;
+  // The current show ended — clear it, then look for the next due item.
+  state.newsShowingId = null;
+  state.newsShowingText = "";
+  const due = nextNewsDue();
+  if (!due) { updateTopStrip(); return; }
+  // Claim this show in a transaction so two open clients do not both
+  // count the same show (a transaction retries if the doc changed,
+  // and re-checks the gap + show count before writing).
+  if (state.user && !state.guest) {
+    try {
+      const claimed = await runTransaction(db, async (tx) => {
+        const snap = await tx.get(doc(db, "purseNews", due.id));
+        if (!snap.exists()) return false;
+        const v = snap.data();
+        if ((v.showCount || 0) >= PURSE_NEWS_SHOWS) return false;
+        if (v.lastShownAt && Date.now() - tsMs(v.lastShownAt) < PURSE_NEWS_GAP_MS) return false;
+        const next = (v.showCount || 0) + 1;
+        tx.update(doc(db, "purseNews", due.id), { showCount: next, lastShownAt: serverTimestamp(), done: next >= PURSE_NEWS_SHOWS });
+        return true;
+      });
+      if (!claimed) { updateTopStrip(); return; }
+    } catch (_) { updateTopStrip(); return; }
+  }
+  // Local lastShownAt too, so a guest (who cannot write) does not
+  // re-show the same item every minute.
+  due.lastShownAt = new Date();
+  state.newsShowingId = due.id;
+  state.newsShowingText = due.text;
+  state.newsShowingUntil = now + PURSE_NEWS_SHOW_MS;
+  updateTopStrip();
+}
+setInterval(() => { rotateNews(); }, 60_000);
+
+/* ---------- Invisibility mode ---------- */
+function openPurseInvis() {
+  const me = myDoc();
+  const until = tsToDate(me.invisibleUntil);
+  const active = until && until.getTime() > Date.now();
+  $("purseInvisAbout").textContent = active
+    ? `Invisibility mode is active until ${fmtDate(me.invisibleUntil)} ${fmtTime(me.invisibleUntil)}. In invisibility mode your presence in Live Chat is not shown. For other users you will be in offline, your movements between rooms will be hidden.`
+    : "In invisibility mode your presence in Live Chat is not shown. For other users you will be in offline, your movements between rooms will be hidden.";
+  state.invisSel = INVIS_PERIODS[0].id;
+  renderInvisPeriods();
+  openModal("purseInvisModal", { stack: true });
+}
+function renderInvisPeriods() {
+  $("purseInvisPeriods").innerHTML = INVIS_PERIODS.map(p => `
+    <li data-period="${p.id}" class="${state.invisSel === p.id ? "selected" : ""}">
+      <span class="cb-name"><span class="uname">${esc(p.label)}</span></span>
+      <span class="cb-status on">${fmtMoney(p.price)}</span></li>`).join("");
+  $("purseInvisPeriods").querySelectorAll("li[data-period]").forEach(el => el.addEventListener("click", () => {
+    state.invisSel = el.dataset.period;
+    renderInvisPeriods();
+  }));
+}
+$("purseInvisPayBtn").addEventListener("click", async () => {
+  const p = INVIS_PERIODS.find(x => x.id === state.invisSel) || INVIS_PERIODS[0];
+  const me = myDoc();
+  // Buying again extends from the current end (or now, if expired).
+  const base = Math.max(Date.now(), tsMs(me.invisibleUntil));
+  const until = new Date(base + p.hours * 60 * 60 * 1000);
+  const ok = await buyPurseService(p.price, { invisibleUntil: until }, null, "invisibility", `Invisibility mode — ${p.label}`);
+  if (!ok) return;
+  closeTopModal();
+  openInfoModal({ title: "Invisibility mode", text: `Invisibility mode is active until ${fmtDate(until)} ${fmtTime(until)}.`, closeLabel: "OK" });
+  renderToolbarCounts(); // my own presence is now hidden from the counts
+});
+$("purseInvisCloseBtn").addEventListener("click", closeTopModal);
+
+/* ---------- Change room background (colour only) ---------- */
+function openPurseRoomList() {
+  const mine = (state.rooms || []).filter(r => r.ownerId === state.user.uid);
+  $("purseRoomList").innerHTML = mine.map(r => `
+    <li data-room="${r.id}">
+      <span class="cb-name"><span class="uname">${esc(r.nameBn || r.name)}</span></span>
+      <span class="cb-date">Room ID ${r.roomId ?? "—"}</span></li>`).join("")
+    || `<li class="empty">No rooms you own.<br>Create a room first to change its background.</li>`;
+  $("purseRoomList").querySelectorAll("li[data-room]").forEach(el => el.addEventListener("click", () => {
+    const room = (state.rooms || []).find(r => r.id === el.dataset.room);
+    if (room) openPurseRoomBgInfo(room);
+  }));
+  openModal("purseRoomListModal", { stack: true });
+}
+$("purseRoomListCloseBtn").addEventListener("click", closeTopModal);
+function openPurseRoomBgInfo(room) {
+  state.roomBgRoom = room;
+  // AVACS text (video 11). Only "Change color" is offered — image
+  // upload needs Firebase Storage, which Riad declined.
+  openInfoModal({
+    title: "Change room background",
+    text: `You can outline room "${room.nameBn || room.name}" by changing it background color or image (max size $8 Mb) visible by users. Price is $1.00`,
+    primaryLabel: "Change color",
+    onPrimary: () => openPurseRoomColor(room),
+    closeLabel: "Close"
+  });
+}
+let roomBgDraft = "#FFFFFF";
+function openPurseRoomColor(room) {
+  state.roomBgRoom = room;
+  setRoomBgInputs(room.roomBgColor || "#FFFFFF");
+  openModal("purseRoomColorModal", { stack: true });
+}
+function setRoomBgInputs(hex) {
+  const { r, g, b } = hexToRgb(hex);
+  $("roomBgR").value = r; $("roomBgG").value = g; $("roomBgB").value = b;
+  updateRoomBgPreview();
+}
+function updateRoomBgPreview() {
+  const r = +$("roomBgR").value, g = +$("roomBgG").value, b = +$("roomBgB").value;
+  roomBgDraft = rgbToHex(r, g, b);
+  $("roomBgRVal").textContent = r; $("roomBgGVal").textContent = g; $("roomBgBVal").textContent = b;
+  $("roomBgPreviewSwatch").style.background = roomBgDraft;
+  $("roomBgPreviewHex").textContent = roomBgDraft;
+}
+["roomBgR", "roomBgG", "roomBgB"].forEach(id => $(id).addEventListener("input", updateRoomBgPreview));
+$("roomBgByRgbBtn").addEventListener("click", () => {
+  openFieldDialog({
+    title: "Enter RGB-value", type: "text", value: roomBgDraft.slice(1), maxLength: 6,
+    okLabel: "Apply", cancelLabel: "Cancel",
+    onOk: (v) => {
+      const hex = (v || "").trim().replace(/^#/, "");
+      if (!/^[0-9a-fA-F]{6}$/.test(hex)) { toast("Enter a valid RGB value — e.g. 465152."); return; }
+      closeTopModal();
+      setRoomBgInputs("#" + hex.toUpperCase());
+    }
+  });
+});
+$("roomBgApplyBtn").addEventListener("click", async () => {
+  const room = state.roomBgRoom;
+  if (!room) return;
+  if (room.ownerId !== state.user.uid) { toast("Only the room owner can change its background."); return; }
+  const hex = roomBgDraft;
+  const ok = await buyPurseService(ROOM_BG_PRICE, null,
+    (tx) => tx.update(doc(db, "rooms", room.id), { roomBgColor: hex }),
+    "roomBg", `Room background — "${room.nameBn || room.name}"`);
+  if (!ok) return;
+  const local = (state.rooms || []).find(r => r.id === room.id);
+  if (local) local.roomBgColor = hex;
+  if (state.currentRoomId === room.id) {
+    state.currentRoom = { ...state.currentRoom, roomBgColor: hex };
+    applyRoomBackground();
+  }
+  closeTopModal();
+  toast("Room background changed.");
+});
+/* Apply the current room's background colour to the chat log
+   (validated hex only; anything else leaves the white default). */
+function applyRoomBackground() {
+  const log = $("chatLog");
+  if (!log) return;
+  const c = state.currentRoom && state.currentRoom.roomBgColor;
+  log.style.background = (c && /^#[0-9a-fA-F]{6}$/.test(c)) ? c : "";
+}
+
+/* ---------- Private messages color ---------- */
+function openPursePmColor() {
+  const me = myDoc();
+  const until = tsToDate(me.pmColorUntil);
+  const active = until && until.getTime() > Date.now();
+  openInfoModal({
+    title: "Private messages color",
+    text: active
+      ? `Your private messages color is black until ${fmtDate(me.pmColorUntil)} ${fmtTime(me.pmColorUntil)}. Cost is $2.00 for 3 days.`
+      : "Your private messages color will be black for 3 days. Cost is $2.00",
+    primaryLabel: "From purse",
+    onPrimary: () => { buyPmColor(); },
+    closeLabel: "Close"
+  });
+}
+async function buyPmColor() {
+  const me = myDoc();
+  // Buying again extends from the current end (or now, if expired).
+  const base = Math.max(Date.now(), tsMs(me.pmColorUntil));
+  const until = new Date(base + PM_COLOR_DAYS * 24 * 60 * 60 * 1000);
+  const ok = await buyPurseService(PM_COLOR_PRICE, { pmColorUntil: until }, null, "pmColor", "Private messages color — 3 days");
+  if (!ok) return;
+  openInfoModal({ title: "Private messages color", text: `Your private messages color is black until ${fmtDate(until)} ${fmtTime(until)}.`, closeLabel: "OK" });
 }
 
 /* ============================================================
@@ -3064,7 +3589,11 @@ async function openDm(peer) {
       const mine = m.senderId === state.user.uid;
       const who = mine ? state.usersById[state.user.uid] : state.usersById[peer.uid];
       // v45: each bubble's text shows in its sender's chat colour.
-      return `<div class="bubble ${mine ? "mine" : ""}"><span style="color:${chatColorOf(who)}">${renderSmileys(m.text)}</span><span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
+      // v54: a bought Private messages colour makes the sender's
+      // bubbles BLACK (3 days) — the text is forced white so any
+      // chat colour stays readable on black.
+      const pmBlack = pmColorActive(who);
+      return `<div class="bubble ${mine ? "mine" : ""}${pmBlack ? " pm-black" : ""}"><span style="color:${pmBlack ? "#ffffff" : chatColorOf(who)}">${renderSmileys(m.text)}</span><span class="time">${fmtTime(m.createdAt)}${mine ? (m.read ? " ✓✓" : " ✓") : ""}</span></div>`;
     }).join("");
     $("dmLog").scrollTop = $("dmLog").scrollHeight;
     // Mark peer messages as read.
@@ -3863,7 +4392,10 @@ function subscribeAnnouncements() {
    Hidden until it has text to show. Called from the announcements
    subscription and from joinRoom. */
 function updateTopStrip() {
-  const text = state.latestAnnouncement || (state.currentRoom && state.currentRoom.desc) || "";
+  // v54: headline news outranks announcements — a news item being
+  // shown takes the strip until its show ends, then the strip falls
+  // back to the announcement / room description.
+  const text = state.newsShowingText || state.latestAnnouncement || (state.currentRoom && state.currentRoom.desc) || "";
   $("topStripText").textContent = text;
   $("topStrip").hidden = !text;
 }
@@ -3987,8 +4519,9 @@ function renderAdminUserList() {
     const suspended = u.suspendedUntil && u.suspendedUntil.toDate
       && u.suspendedUntil.toDate() > new Date();
     return `<li><img src="${avatarOf(u)}"><span><span class="uname" style="color:${colorOf(u)}">${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}</span>
-      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${roleLabel(u.role)}${u.banned ? " • 🚫 Banned" : ""}${suspended ? " • ⏸️ Suspended" : ""} • ${isOnline(u) ? "🟢 Online" : "⚪ Offline"} • Joined: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")}</span></span>
+      <span class="uinfo">ID ${esc(u.userId ?? u.brId ?? "?")} • ${roleLabel(u.role)}${u.banned ? " • 🚫 Banned" : ""}${suspended ? " • ⏸️ Suspended" : ""} • ${isOnline(u) ? "🟢 Online" : "⚪ Offline"} • Joined: ${isoDate(u.createdAt) || "—"} • ${esc(u.country || "")} • Purse ${fmtMoney(purseBalanceOf(u))}</span></span>
       <span style="margin-left:auto; display:flex; gap:4px; flex-wrap:wrap; justify-content:flex-end">
+        <button class="mini-btn" data-give-coins="${u.uid}" ${isMe ? "disabled" : ""}>Give coins</button>
         <select class="role-select" data-role="${u.uid}" ${isMe || u.role === "admin" ? "disabled" : ""} title="Change role">
           <option value="user" ${u.role === "user" ? "selected" : ""}>User</option>
           <option value="super_moderator" ${u.role === "super_moderator" ? "selected" : ""}>Super Moderator</option>
@@ -4040,6 +4573,34 @@ function renderAdminUserList() {
       toast("Role changed.");
       renderAdmin();
     } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
+  }));
+  /* v54: ADMIN GIVES COINS (Riad 2026-12-07 ~14:46) — the admin
+     adds purse balance to any user (not themself). The admin's own
+     balance is not affected. The grant is logged in the
+     recipient's Purse services history (kind "grant"). The amount
+     is asked in the shared black field dialog (AVACS style). */
+  list.querySelectorAll("[data-give-coins]").forEach(b => b.addEventListener("click", () => {
+    const u = (state.adminUsers || []).find(x => x.uid === b.dataset.giveCoins);
+    if (!u) return;
+    if (u.uid === state.user.uid) return toast("Use your own balance — you cannot give coins to yourself.");
+    openFieldDialog({
+      title: `Give coins to ${u.nickname}`, type: "text", value: "", maxLength: 12,
+      okLabel: "Give", cancelLabel: "Cancel",
+      onOk: async (v) => {
+        const amount = roundCents(parseFloat((v || "").trim()));
+        if (!amount || amount <= 0) { toast("Enter an amount of coins."); return; }
+        closeTopModal();
+        try {
+          await updateDoc(doc(db, "users", u.uid), { purseBalance: increment(amount) });
+          await addDoc(collection(db, "purseServices"), {
+            uid: u.uid, kind: "grant", label: "Coins from admin", amount, createdAt: serverTimestamp()
+          });
+        } catch (err) { toast("Failed: " + (err.message || err.code || "")); return; }
+        if (state.usersById[u.uid]) state.usersById[u.uid] = { ...state.usersById[u.uid], purseBalance: roundCents(purseBalanceOf(state.usersById[u.uid]) + amount) };
+        toast(`${fmtMoney(amount)} given to ${u.nickname}.`);
+        renderAdmin();
+      }
+    });
   }));
   /* v31: role assignment — admin only (rules enforce it too: a user
      cannot change their own role, and only isAdmin() may write
