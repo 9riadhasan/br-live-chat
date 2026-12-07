@@ -2406,8 +2406,12 @@ async function inviteToRoom(u) {
   const target = state.usersById[u.uid];
   if (target && target.currentRoom === room.id) { toast("Already in this room."); return false; }
   try {
-    const dup = await getDocs(query(collection(db, "roomInvites"), where("toUid", "==", u.uid)));
-    if (dup.docs.some(d => { const v = d.data(); return v.roomId === room.roomId && v.status === "pending"; })) {
+    // Rules are NOT filters: the roomInvites read rule allows only
+    // docs where fromUid == my uid OR toUid == my uid, so the query
+    // must filter by MY OWN fromUid (a toUid == invitee query is
+    // denied outright). The rest is filtered client-side below.
+    const dup = await getDocs(query(collection(db, "roomInvites"), where("fromUid", "==", state.user.uid)));
+    if (dup.docs.some(d => { const v = d.data(); return v.toUid === u.uid && v.roomId === room.roomId && v.status === "pending"; })) {
       toast("Invitation already sent.");
       return false;
     }
