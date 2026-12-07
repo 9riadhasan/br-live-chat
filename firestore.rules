@@ -23,6 +23,13 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
     function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
+    // v54: a user's own purseBalance may only go DOWN (spending).
+    // If purseBalance is not among the changed fields, this is true.
+    function purseBalanceNotIncreased() {
+      let keys = request.resource.data.diff(resource.data).affectedKeys();
+      return !keys.hasAny(['purseBalance'])
+        || request.resource.data.purseBalance <= resource.data.get('purseBalance', 0);
+    }
 
     // ---- Users ----
     match /users/{uid} {
@@ -36,6 +43,11 @@ service cloud.firestore {
         && request.resource.data.banned == false;
       allow update: if isSelf(uid)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'banned', 'uid', 'brId', 'createdAt'])
+        // v54: a user may only DECREASE their own purseBalance
+        // (spending on invisibility / room background / PM colour).
+        // Increasing it needs the admin (grants) or a transfer credit
+        // (the rule below). A self-increase is always refused.
+        && purseBalanceNotIncreased()
         || isAdmin()
         // First-ever user promotes themself to admin only if they
         // hold the one-time claim in meta/adminClaim.
@@ -43,7 +55,21 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
           && request.resource.data.role == 'admin'
           && exists(/databases/$(database)/documents/meta/adminClaim)
-          && get(/databases/$(database)/documents/meta/adminClaim).data.uid == request.auth.uid);
+          && get(/databases/$(database)/documents/meta/adminClaim).data.uid == request.auth.uid)
+        // v54: a transfer credit — anyone may INCREASE another user's
+        // purseBalance, and change nothing else. The app writes the
+        // matching purseTransfers record in the SAME transaction as
+        // the credit, so every credit is auditable in the recipient's
+        // history. Self-increase is still impossible (isSelf is
+        // excluded here), and the sender's own balance can only go
+        // down (purseBalanceNotIncreased). Residual risk, documented:
+        // a malicious client could credit another user without a
+        // transfer record (collusion needs a second account to
+        // benefit); there is no Cloud Function to verify the credit
+        // against the record.
+        || (isSignedIn() && !isSelf(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['purseBalance'])
+          && request.resource.data.purseBalance > resource.data.get('purseBalance', 0));
       allow delete: if isAdmin();
     }
 
@@ -109,8 +135,82 @@ service cloud.firestore {
           && request.resource.data.senderId == request.auth.uid;
         allow update: if isSignedIn()
           && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members;
-        allow delete: if isAdmin();
+        // v51: Community inbox/outbox auto-prune — a participant may
+        // delete a DM message older than 3 days, and anyone may delete
+        // their own sent messages (the 50-per-box cap). The 50-cap
+        // delete of a PEER's message younger than 3 days is denied by
+        // design — it leaves the box at once (the list is sliced to
+        // 50) and is deleted once 3 days old.
+        allow delete: if isAdmin()
+          || (isSignedIn()
+            && request.auth.uid in get(/databases/$(database)/documents/privateChats/$(chatId)).data.members
+            && (resource.data.senderId == request.auth.uid
+              || resource.data.createdAt < request.time - duration.value(3, 'd')));
       }
+    }
+
+    // ---- Room invitations (v51: Community) ----
+    // An invitation is created by the inviter, read by the inviter
+    // or the invitee, and deleted by either (Accept / Decline /
+    // 8-day auto-prune). The app enforces the PM-filter and ignore
+    // checks before creating; the rules only gate identity.
+    // (Published 2026-12-07 09:41, read back and verified.)
+    match /roomInvites/{inviteId} {
+      allow read: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if false; // invitations are never edited (Accept/Decline deletes them)
+      allow delete: if isSignedIn()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    // ---- Purse transfers (v54) ----
+    // One doc per transfer (fromUid -> toUid, amount). Readable by
+    // the two parties (and the admin); created by the sender; never
+    // edited; deleted by either party (the 1-month auto-prune) or
+    // the admin.
+    match /purseTransfers/{transferId} {
+      allow read: if isAdmin()
+        || (isSignedIn()
+          && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid));
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.amount > 0;
+      allow update: if false; // transfers are never edited
+      allow delete: if isAdmin()
+        || (isSignedIn()
+          && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid));
+    }
+
+    // ---- Purse services history (v54) ----
+    // One doc per service use / admin grant (uid, kind, label,
+    // amount). The owner reads and deletes it (1-month auto-prune);
+    // the owner logs their own purchases, the admin logs grants.
+    match /purseServices/{serviceId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isAdmin()
+        || (isSignedIn() && request.resource.data.uid == request.auth.uid);
+      allow update: if false; // history is never edited
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // ---- Headline news (v54) ----
+    // Anyone reads the strip; any signed-in user may add news (max
+    // 200 chars); the rotation updates only showCount / lastShownAt
+    // / done; the author or an admin may delete it.
+    match /purseNews/{newsId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.text.size() <= 200;
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['showCount', 'lastShownAt', 'done']);
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.authorId == request.auth.uid);
     }
 
     // ---- Friend requests ----
