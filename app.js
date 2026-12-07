@@ -827,6 +827,7 @@ async function enterApp() {
   $("adminToolBtn").hidden = state.profile.role !== "admin";
   $("announceBtn").hidden = state.profile.role !== "admin";
   $("purseAdminSection").hidden = state.profile.role !== "admin"; // v45: admin access lives in Purse
+  await ensureAdminPurse(); // v54.1: the admin's balance is $100 (refilled when it runs out)
   $("msgInput").readOnly = false;
   $("msgInput").placeholder = "";
   setOnline(true);
@@ -3089,6 +3090,20 @@ const ROOM_BG_PRICE = 1.00;
 function fmtMoney(n) { return "$" + (Number(n) || 0).toFixed(2); }
 function purseBalanceOf(p) { return (p && typeof p.purseBalance === "number") ? p.purseBalance : 0; }
 function roundCents(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+/* v54.1: ADMIN PURSE (Riad 2026-12-07 ~17:17) — the Administrator's
+   ID always has $100; when the $100 runs out, $100 comes again.
+   On admin load, a missing / zero / negative balance is refilled
+   to $100 (the rules' isAdmin() branch lets the admin set their own
+   balance). A positive balance is left alone. Best-effort: a failed
+   refill never blocks entering the app. */
+async function ensureAdminPurse() {
+  if (state.profile?.role !== "admin") return;
+  if (purseBalanceOf(state.profile) > 0) return;
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), { purseBalance: 100 });
+    mergeOwnProfile({ purseBalance: 100 });
+  } catch (_) { /* best-effort */ }
+}
 /* Invisibility: `invisibleUntil` in the future. isOnline() checks
    this, so an invisible user drops out of the M/F counts, "Who in
    the room", the Contacts book status and profile Status at once. */
@@ -4574,11 +4589,18 @@ function renderAdminUserList() {
       renderAdmin();
     } catch (err) { toast("Failed: " + (err.message || err.code || "")); }
   }));
-  /* v54: ADMIN GIVES COINS (Riad 2026-12-07 ~14:46) — the admin
-     adds purse balance to any user (not themself). The admin's own
-     balance is not affected. The grant is logged in the
-     recipient's Purse services history (kind "grant"). The amount
-     is asked in the shared black field dialog (AVACS style). */
+  /* v54.1: ADMIN GIVES COINS (Riad 2026-12-07 ~17:17) — the
+     Administrator's ID always has $100; when it runs out, $100
+     comes again, and the admin gives it to users. The grant
+     DEDUCTS from the admin's own balance in the SAME transaction
+     as the recipient's credit + the services-history grant record
+     (so the money can never be given without being taken from the
+     admin). If the admin's balance is <= 0 it refills to $100
+     first; if the deduction brings it to <= 0 it refills to $100
+     in the same transaction. A grant above the admin's current
+     balance is blocked with the AVACS not-enough popup — so one
+     grant is at most $100. The amount is asked in the shared black
+     field dialog (AVACS style). */
   list.querySelectorAll("[data-give-coins]").forEach(b => b.addEventListener("click", () => {
     const u = (state.adminUsers || []).find(x => x.uid === b.dataset.giveCoins);
     if (!u) return;
@@ -4590,12 +4612,30 @@ function renderAdminUserList() {
         const amount = roundCents(parseFloat((v || "").trim()));
         if (!amount || amount <= 0) { toast("Enter an amount of coins."); return; }
         closeTopModal();
+        let newAdminBal;
         try {
-          await updateDoc(doc(db, "users", u.uid), { purseBalance: increment(amount) });
-          await addDoc(collection(db, "purseServices"), {
-            uid: u.uid, kind: "grant", label: "Coins from admin", amount, createdAt: serverTimestamp()
+          newAdminBal = await runTransaction(db, async (tx) => {
+            const adminSnap = await tx.get(doc(db, "users", state.user.uid));
+            const recipSnap = await tx.get(doc(db, "users", u.uid));
+            let adminBal = adminSnap.exists() && typeof adminSnap.data().purseBalance === "number" ? adminSnap.data().purseBalance : 0;
+            if (adminBal <= 0) adminBal = 100; // v54.1: auto-refill when exhausted
+            if (amount > adminBal + 1e-9) throw { code: "not-enough" };
+            const recipBal = recipSnap.exists() && typeof recipSnap.data().purseBalance === "number" ? recipSnap.data().purseBalance : 0;
+            let after = roundCents(adminBal - amount);
+            if (after <= 0) after = 100; // v54.1: auto-refill when the grant empties it
+            tx.update(doc(db, "users", state.user.uid), { purseBalance: after });
+            tx.update(doc(db, "users", u.uid), { purseBalance: roundCents(recipBal + amount) });
+            const grantId = `${state.user.uid}_${u.uid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            tx.set(doc(db, "purseServices", grantId), {
+              uid: u.uid, kind: "grant", label: "Coins from admin", amount, createdAt: serverTimestamp()
+            });
+            return after;
           });
-        } catch (err) { toast("Failed: " + (err.message || err.code || "")); return; }
+        } catch (err) {
+          if (err && err.code === "not-enough") { showNotEnough(amount); return; }
+          toast("Failed: " + (err.message || err.code || "")); return;
+        }
+        mergeOwnProfile({ purseBalance: newAdminBal });
         if (state.usersById[u.uid]) state.usersById[u.uid] = { ...state.usersById[u.uid], purseBalance: roundCents(purseBalanceOf(state.usersById[u.uid]) + amount) };
         toast(`${fmtMoney(amount)} given to ${u.nickname}.`);
         renderAdmin();
