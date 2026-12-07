@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=53.1">
+<link rel="stylesheet" href="styles.css?v=54">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -202,7 +202,20 @@
            toolbar button now opens the AVACS "Search by" modal instead. -->
       <div id="panel-purse" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.8v10.4"/><path d="M15.4 9.3c-.6-.9-1.9-1.5-3.4-1.5-1.9 0-3.4 1-3.4 2.4 0 3.2 6.8 1.6 6.8 4.2 0 1.4-1.5 2.4-3.4 2.4-1.5 0-2.8-.6-3.4-1.5"/></svg></span> Purse and services<button id="purseClose" class="profile-table-close" aria-label="Close">✕</button></h2>
-        <p class="muted">Coins and services are coming soon. Here you will be able to buy coins, send gifts and get special benefits.</p>
+        <!-- v54: AVACS Purse menu (video 11) — a two-column table like
+             Settings (label left, value right), ONLY the 7 items Riad
+             chose, in AVACS order: Transfers to/from user, Purse
+             services history, Amount in purse (live balance), Add
+             news, Invisibility mode, Change room background, Private
+             messages color. Rows open DIRECTLY on tap (v53) and the
+             Choose pill opens the selected row. NOT built: Statistics,
+             Merchants, Roulette, Lottery, Bonusolizator, Post
+             announcement, Vote for room, I'm Super-Moderator!,
+             Doorman, My gifts. -->
+        <div class="profile-table" id="purseTable"></div>
+        <div class="modal-actions hang-actions">
+          <button id="purseChooseBtn" class="pill-btn">Choose</button>
+        </div>
         <!-- v45: admin access lives here (Riad) — the admin panel (delete /
              ban a user's ID completely, make someone super moderator) +
              announcements. Admin-only: the whole section is hidden for
@@ -824,6 +837,103 @@
       <button id="aboutCommunityOkBtn" class="pill-btn">OK</button>
     </div>
   </div>
+
+  <!-- v54: Purse — Transfers to/from user (history, 1 month).
+       Rows: direction + name | date | amount. Empty state uses
+       AVACS's wording ("No purse transactions"). -->
+  <div id="purseTransfersModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Transfers to/from user</h3>
+    <ul id="purseTransfersList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="purseTransfersCloseBtn" class="pill-btn">Close</button>
+    </div>
+  </div>
+
+  <!-- v54: Purse — Purse services history (history, 1 month).
+       Rows: service label | date | amount (- purchase / + grant). -->
+  <div id="purseServicesModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Purse services history</h3>
+    <ul id="purseServicesList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="purseServicesCloseBtn" class="pill-btn">Close</button>
+    </div>
+  </div>
+
+  <!-- v54: Purse — Add news (AVACS "Entering info"): text + "From
+       purse" + "Add smiley". News is FREE (Riad gave no price) and
+       shows in the headline 7 times, 17 minutes apart. -->
+  <div id="purseNewsModal" class="modal avacs-dialog" hidden>
+    <h3>Add news</h3>
+    <input id="purseNewsInput" type="text" maxlength="200" autocomplete="off" aria-label="News text">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="purseNewsFromPurseBtn" class="avacs-dialog-btn">From purse</button>
+      <button id="purseNewsSmileyBtn" class="avacs-dialog-btn">Add smiley</button>
+    </div>
+  </div>
+
+  <!-- v54: Purse — Invisibility mode. About text (AVACS) + the 6
+       periods with prices (select a row, then Pay). -->
+  <div id="purseInvisModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Invisibility mode</h3>
+    <p id="purseInvisAbout" class="muted small"></p>
+    <ul id="purseInvisPeriods" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="purseInvisPayBtn" class="pill-btn">Pay</button>
+      <button id="purseInvisCloseBtn" class="pill-btn">Close</button>
+    </div>
+  </div>
+
+  <!-- v54: Purse — Change room background: "Choose room" (rooms I
+       own only). Tap a room to see its info + Change color. -->
+  <div id="purseRoomListModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose room</h3>
+    <ul id="purseRoomList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="purseRoomListCloseBtn" class="pill-btn">Close</button>
+    </div>
+  </div>
+
+  <!-- v54: Purse — "Choose your color" for a room background
+       (AVACS, video 11): THREE VERTICAL R/G/B sliders + tall
+       preview column, Apply / by RGB below. Same pattern as the
+       v45 "Choose your color" (own ids so both pickers can live
+       side by side). Image upload is NOT built (needs Storage). -->
+  <div id="purseRoomColorModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose your color</h3>
+    <div class="color-body">
+      <div class="color-sliders-v">
+        <label class="color-slider-col"><input type="range" id="roomBgR" min="0" max="255" value="255" orient="vertical"><span class="color-slider-letter">R</span><output id="roomBgRVal">255</output></label>
+        <label class="color-slider-col"><input type="range" id="roomBgG" min="0" max="255" value="255" orient="vertical"><span class="color-slider-letter">G</span><output id="roomBgGVal">255</output></label>
+        <label class="color-slider-col"><input type="range" id="roomBgB" min="0" max="255" value="255" orient="vertical"><span class="color-slider-letter">B</span><output id="roomBgBVal">255</output></label>
+      </div>
+      <div class="color-preview-v">
+        <span id="roomBgPreviewSwatch" class="color-swatch-v"></span>
+        <span id="roomBgPreviewHex" class="color-preview-hex">#FFFFFF</span>
+      </div>
+    </div>
+    <div class="modal-actions hang-actions">
+      <button id="roomBgApplyBtn" class="pill-btn">Apply</button>
+      <button id="roomBgByRgbBtn" class="pill-btn">by RGB</button>
+    </div>
+  </div>
+
+  <!-- v54: Purse — Transfer from purse (from the user popup):
+       amount + Send. The balance and the recipient are shown above
+       the input. -->
+  <div id="purseTransferModal" class="modal avacs-dialog" hidden>
+    <h3>Transfer from purse</h3>
+    <p id="purseTransferTo" class="muted small"></p>
+    <input id="purseTransferAmount" type="text" inputmode="decimal" autocomplete="off" aria-label="Amount" placeholder="0.00">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="purseTransferSendBtn" class="avacs-dialog-btn">Send</button>
+      <button id="purseTransferCancelBtn" class="avacs-dialog-btn">Cancel</button>
+    </div>
+  </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
@@ -831,6 +941,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=53.1"></script>
+<script type="module" src="app.js?v=54"></script>
 </body>
 </html>
