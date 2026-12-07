@@ -99,6 +99,15 @@ const state = {
   tipView: null,        // toolbar button whose name bubble is shown (two-tap)
   currentView: null,    // panel view currently open (v23: .live falls back to this button)
   renderedMsgIds: new Set(), // message ids already rendered (v21: new-row animation)
+  communitySel: "contacts", // v51: selected item in the Community menu
+  contactSel: null,     // v51: selected contact uid in the Contacts book
+  dmBox: null,          // v51: { kind: "incoming"|"outgoing", msgs: [], selectedId } for the DM boxes
+  dmViewMsg: null,      // v51: { kind, msg, peer } — the DM being viewed
+  dmComposePeer: null,  // v51: peer of the "Message to X" composer
+  invites: [],          // v51: pending room invitations to me
+  inviteSel: null,      // v51: selected invitation id
+  ignoreSel: null,      // v51: selected ignored uid in the Ignore-list
+  dmPruneAt: 0,         // v51: last DM-box prune (throttled, at most once a minute)
 };
 
 /* ---------- Small helpers ---------- */
@@ -136,6 +145,32 @@ function tsToDate(ts) {
   else if (typeof ts === "number") d = new Date(ts);
   if (!d || isNaN(d.getTime())) return null;
   return d;
+}
+/* Epoch ms for a Firestore Timestamp / Date / number, or 0. */
+function tsMs(ts) {
+  const d = tsToDate(ts);
+  return d ? d.getTime() : 0;
+}
+/* AVACS short date, as in the Contacts book / Ignore-list rows:
+   "6/Dec/2026" (day/Mon/year). */
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtShortDate(ts) {
+  const d = tsToDate(ts);
+  if (!d) return "";
+  return `${d.getDate()}/${SHORT_MONTHS[d.getMonth()]}/${d.getFullYear()}`;
+}
+/* AVACS time-ago, as in the DM message view header:
+   "8 hr(s), 17 min(s)". */
+function timeAgo(ts) {
+  const d = tsToDate(ts);
+  if (!d) return "";
+  const mins = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min(s)`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hr(s), ${mins % 60} min(s)`;
+  const days = Math.floor(hrs / 24);
+  return `${days} day(s), ${hrs % 24} hr(s)`;
 }
 /* "Male • Bangladesh • Joined Dec 6, 2026 • Messages: 3".
    Parts with no value are left out, so a pending join date never
@@ -1228,10 +1263,13 @@ $("chatColorApplyBtn").addEventListener("click", async () => {
 });
 
 /* ---------- PM filter enforcement ----------
-   A user with pmFilter "contacts" accepts private messages from
-   friends only. Friends = the friends collection (members [uidA,
-   uidB]); state.friendIds is kept fresh by refreshFriendIds. The
-   gate lives in openDm (new conversations) + sendDm (re-check). */
+   v51: a user with pmFilter "contacts" accepts private messages
+   from the people in their OWN one-sided `contacts` array (the
+   Contacts book) — NOT from the mutual `friends` collection any
+   more (v45 used friends; Riad's Community spec makes the filter
+   follow the Contacts book). The gate lives in openDm (new
+   conversations) + sendDm (re-check). The `friends` collection +
+   refreshFriendIds stay (harmless, no longer the filter source). */
 async function isFriend(uid) {
   if (!state.user || !uid || uid === state.user.uid) return false;
   if (!state.friendIds) {
@@ -1243,9 +1281,55 @@ async function isFriend(uid) {
   }
   return state.friendIds.has(uid);
 }
+/* Is `uid` in `ownerUid`'s one-sided Contacts book? Users docs are
+   publicly readable, so the live cache (subscribeUsers) usually
+   answers it; the getDoc fallback covers a stale cache. */
+async function isContactOf(ownerUid, uid) {
+  if (!ownerUid || !uid || ownerUid === uid) return false;
+  const owner = state.usersById[ownerUid];
+  if (owner && Array.isArray(owner.contacts)) return owner.contacts.includes(uid);
+  try {
+    const snap = await getDoc(doc(db, "users", ownerUid));
+    const data = snap.exists() ? snap.data() : null;
+    return !!(data && Array.isArray(data.contacts) && data.contacts.includes(uid));
+  } catch (_) { return false; }
+}
+/* Has `recipientUid` put `senderUid` on their one-sided ignore-list?
+   The check is on the RECIPIENT's list (did the recipient ignore
+   ME?), never on the sender's. Same cache-then-getDoc pattern. */
+async function isIgnoredBy(recipientUid, senderUid) {
+  if (!recipientUid || !senderUid || recipientUid === senderUid) return false;
+  const r = state.usersById[recipientUid];
+  if (r && Array.isArray(r.ignored)) return r.ignored.includes(senderUid);
+  try {
+    const snap = await getDoc(doc(db, "users", recipientUid));
+    const data = snap.exists() ? snap.data() : null;
+    return !!(data && Array.isArray(data.ignored) && data.ignored.includes(senderUid));
+  } catch (_) { return false; }
+}
+/* My own one-sided lists (missing field = empty — registration
+   never writes them). */
+function isMyContact(uid) {
+  const me = myDoc();
+  return !!me && Array.isArray(me.contacts) && me.contacts.includes(uid);
+}
+function isMyIgnored(uid) {
+  const me = myDoc();
+  return !!me && Array.isArray(me.ignored) && me.ignored.includes(uid);
+}
 async function pmAllows(peer) {
   if (!peer || peer.pmFilter !== "contacts") return true;
-  return isFriend(peer.uid);
+  return isContactOf(peer.uid, state.user.uid);
+}
+/* AVACS "Can't send" popup (video 10): the peer added me to their
+   ignore list, so I cannot write them a private message or send
+   them files. */
+function showCantSend() {
+  openInfoModal({
+    title: "Can't send",
+    text: "You can not write private message or send files to this user since this user added you to his ignore list",
+    closeLabel: "Close"
+  });
 }
 
 /* ============================================================
@@ -1512,10 +1596,20 @@ function openMsgComposer() {
   $("msgInput").focus();
 }
 $("composeFab").addEventListener("click", openMsgComposer);
-$("addSmileyBtn").addEventListener("click", () => { openModal("smileyModal"); });
+$("addSmileyBtn").addEventListener("click", () => {
+  smileyInsertTarget = "msgInput";
+  smileyReturnModal = "msgModal";
+  openModal("smileyModal");
+});
 
-/* ---------- v25: "Choose smiley" picker ---------- */
+/* ---------- v25: "Choose smiley" picker ----------
+   v51: the picker inserts into the room composer by default, or
+   into the DM composer ("Message to X") when THAT opened it —
+   smileyInsertTarget / smileyReturnModal say which input + modal
+   to return to. */
 let selectedSmiley = null;
+let smileyInsertTarget = "msgInput";
+let smileyReturnModal = "msgModal";
 function renderSmileyGrid() {
   $("smileyGrid").innerHTML = (window.SMILEYS || []).map(s =>
     `<button type="button" class="smiley-cell" data-code="${esc(s.code)}" title="${esc(s.code)}" aria-label="${esc(s.name)}">${s.svg}</button>`).join("");
@@ -1536,12 +1630,19 @@ $("smileyGrid").addEventListener("click", (e) => {
 });
 $("smileyInsertBtn").addEventListener("click", () => {
   if (!selectedSmiley) { toast("Choose a smiley first."); return; }
-  $("msgInput").value += selectedSmiley; // codes go in as text, e.g. ":1867:"
+  $(smileyInsertTarget).value += selectedSmiley; // codes go in as text, e.g. ":1867:"
   closeModals();
-  openModal("msgModal");
-  $("msgInput").focus();
+  openModal(smileyReturnModal);
+  $(smileyInsertTarget).focus();
+  smileyInsertTarget = "msgInput";
+  smileyReturnModal = "msgModal";
 });
-$("smileyCloseAllBtn").addEventListener("click", () => { selectedSmiley = null; closeModals(); });
+$("smileyCloseAllBtn").addEventListener("click", () => {
+  selectedSmiley = null;
+  smileyInsertTarget = "msgInput";
+  smileyReturnModal = "msgModal";
+  closeModals();
+});
 
 /* ---------- v25: tap-to-open field dialogs (AVACS login) ----------
    Tapping "Your nick" / "Password" in the Registration popup opens a
@@ -1938,18 +2039,483 @@ function openWhoInRoom(room) {
   openModal("roomWhoModal", { stack: true });
 }
 
-/* v49: the Community toolbar button (1st of 8) opens the current
-   room's online users — the v48 "Who in the room" list (avatar +
-   name + ID, tap a row for the profile). The sidebar + the Community
-   panel view are gone; this is the button's only job now, and it is
-   deliberately NOT a new full in-room user-list feature — that comes
-   later (Riad 2026-12-06 ~22:58). Guests see the room's online users
-   too (they are not counted themselves — no users doc). */
+/* v51: the Community toolbar button opens the AVACS Community
+   MENU now (openCommunityMenu below) — the v48 "Who in the room"
+   list moved to the room About popup → More actions. This helper
+   still opens Who in the room for the current room (kept for
+   reuse); guests see the room's online users too (they are not
+   counted themselves — no users doc). */
 function openCommunityUsers() {
   const room = state.currentRoom || state.rooms.find(r => r.id === defaultRoomId());
   if (!room) return toast("No room to show.");
   openWhoInRoom(room);
 }
+
+/* ============================================================
+   v51 — AVACS COMMUNITY (Riad's video 10, ~53s + his spec
+   2026-12-07 ~08:34). The Community button opens a MENU
+   (select-then-Choose, like More actions) with ONLY the 6 items
+   he chose: Contacts book, Incoming messages, Outgoing messages,
+   Invitations to rooms, Ignore-list, About community.
+   NOT built: Incoming files, This week best photo, Last week's
+   best photo, Invite friend, Important messages.
+   Data: one-sided `contacts` + `ignored` arrays (+ `contactDates`
+   / `ignoredDates` maps for the list dates) on the users doc —
+   the same pattern as favRooms, NO rules change needed. DM
+   retention is 3 DAYS + max 50 per box (supersedes the deferred
+   6-day plan); room invitations live in the new `roomInvites`
+   collection and auto-delete after 8 DAYS. BOTH need a Firestore
+   rules publish — see firestore.rules (v51) — the build does NOT
+   publish rules; the prune/invite code fails silently until then.
+   ============================================================ */
+const COMMUNITY_MENU = [
+  { id: "contacts", label: "Contacts book" },
+  { id: "incoming", label: "Incoming messages" },
+  { id: "outgoing", label: "Outgoing messages" },
+  { id: "invites", label: "Invitations to rooms" },
+  { id: "ignore", label: "Ignore-list" },
+  { id: "about", label: "About community" },
+];
+function openCommunityMenu() {
+  state.communitySel = "contacts";
+  renderCommunityMenu();
+  openModal("communityMenuModal");
+  markLive(document.querySelector('.tool-btn[data-view="community"]'));
+}
+function renderCommunityMenu() {
+  $("communityMenuOptions").innerHTML = COMMUNITY_MENU.map(m => `
+    <button type="button" class="search-opt ${state.communitySel === m.id ? "selected" : ""}" data-act="${m.id}">${esc(m.label)}</button>`).join("");
+  $("communityMenuOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+    state.communitySel = b.dataset.act;
+    renderCommunityMenu();
+  }));
+}
+$("communityChooseBtn").addEventListener("click", () => openCommunityItem(state.communitySel));
+function openCommunityItem(item) {
+  // The personal boxes need an account; About community is public
+  // (its counts come from publicly readable users docs).
+  if (item !== "about" && requireLogin()) return;
+  if (item === "contacts") openContactsBook();
+  else if (item === "incoming") openDmBox("incoming");
+  else if (item === "outgoing") openDmBox("outgoing");
+  else if (item === "invites") openInvitesBox();
+  else if (item === "ignore") openIgnoreList();
+  else if (item === "about") openAboutCommunity();
+}
+
+/* ---------- Contacts book (one-sided) ---------- */
+/* Add/remove a UID in MY one-sided `contacts` array (+ the date
+   map, so the list can show when the contact was added). The
+   v50-removed "Send friend request" stays removed — contacts are
+   one-sided saves, NOT friend requests. */
+async function toggleContact(uid) {
+  if (!state.user || !uid || uid === state.user.uid) return false;
+  const me = myDoc();
+  const contacts = (me && Array.isArray(me.contacts)) ? me.contacts : [];
+  const adding = !contacts.includes(uid);
+  const dates = { ...((me && me.contactDates) || {}) };
+  if (adding) dates[uid] = Date.now(); else delete dates[uid];
+  const next = adding ? [...contacts, uid] : contacts.filter(x => x !== uid);
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), {
+      contacts: adding ? arrayUnion(uid) : arrayRemove(uid), contactDates: dates
+    });
+  } catch (err) {
+    toast("Could not be saved: " + friendlyAuthError(err));
+    return false;
+  }
+  // Merge the RESOLVED arrays, not the sentinels — saveProfileField
+  // merges raw updates, which would leave {_arrayUnion: [...]} in
+  // the local profile (toggleFavRoom does the same resolved merge).
+  mergeOwnProfile({ contacts: next, contactDates: dates });
+  renderProfilePanel();
+  toast(adding ? "Added to Contacts book." : "Removed from Contacts book.");
+  return true;
+}
+function renderContactsBook() {
+  const me = myDoc();
+  const ids = (me && Array.isArray(me.contacts)) ? me.contacts : [];
+  if (!ids.includes(state.contactSel)) state.contactSel = ids[0] || null;
+  const dates = (me && me.contactDates) || {};
+  $("contactsList").innerHTML = ids.map(uid => {
+    const u = state.usersById[uid];
+    if (!u) return ""; // contact deleted their account — skip the row
+    const sym = u.gender === "male" ? "♂" : u.gender === "female" ? "♀" : "";
+    return `<li data-uid="${uid}" class="${state.contactSel === uid ? "selected" : ""}">
+      <span class="cb-name"><span class="cb-gender ${u.gender || ""}">${sym}</span>${avatarSvg(u)}${crownSvg(u)}
+      <span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span></span>
+      <span class="cb-date">${esc(fmtShortDate(dates[uid]))}</span>
+      <span class="cb-status ${isOnline(u) ? "on" : "off"}">${isOnline(u) ? "Online" : "Offline"}</span></li>`;
+  }).join("") || `<li class="empty">No contacts yet.</li>`;
+  $("contactsList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => {
+    state.contactSel = el.dataset.uid;
+    renderContactsBook();
+    const u = state.usersById[el.dataset.uid];
+    if (u) openSearchProfile(u); // tap a row → the user popup
+  }));
+}
+function openContactsBook() {
+  renderContactsBook();
+  openModal("contactsModal", { stack: true });
+}
+$("contactsInfoBtn").addEventListener("click", () => {
+  const u = state.contactSel && state.usersById[state.contactSel];
+  if (!u) return toast("Choose a contact first.");
+  openProfile(u.uid); // Info → the selected contact's profile popup
+});
+
+/* ---------- Ignore-list (one-sided) ---------- */
+/* Add/remove a UID in MY one-sided `ignored` array (+ the date
+   map). Ignore is a user-level block, NOT a report — the Report
+   action stays separate. */
+async function toggleIgnore(uid) {
+  if (!state.user || !uid || uid === state.user.uid) return false;
+  const me = myDoc();
+  const ignored = (me && Array.isArray(me.ignored)) ? me.ignored : [];
+  const adding = !ignored.includes(uid);
+  const dates = { ...((me && me.ignoredDates) || {}) };
+  if (adding) dates[uid] = Date.now(); else delete dates[uid];
+  const next = adding ? [...ignored, uid] : ignored.filter(x => x !== uid);
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), {
+      ignored: adding ? arrayUnion(uid) : arrayRemove(uid), ignoredDates: dates
+    });
+  } catch (err) {
+    toast("Could not be saved: " + friendlyAuthError(err));
+    return false;
+  }
+  // Merge the RESOLVED arrays, not the sentinels (see toggleContact).
+  mergeOwnProfile({ ignored: next, ignoredDates: dates });
+  renderProfilePanel();
+  toast(adding ? "Added to ignore-list." : "Removed from ignore-list.");
+  return true;
+}
+function renderIgnoreList() {
+  const me = myDoc();
+  const ids = (me && Array.isArray(me.ignored)) ? me.ignored : [];
+  if (!ids.includes(state.ignoreSel)) state.ignoreSel = ids[0] || null;
+  const dates = (me && me.ignoredDates) || {};
+  $("ignoreList").innerHTML = ids.map(uid => {
+    const u = state.usersById[uid];
+    const name = u ? u.nickname : uid;
+    const sym = u && u.gender === "male" ? "♂" : u && u.gender === "female" ? "♀" : "";
+    return `<li data-uid="${uid}" class="${state.ignoreSel === uid ? "selected" : ""}">
+      <span class="cb-name"><span class="cb-gender ${u ? u.gender || "" : ""}">${sym}</span>${u ? avatarSvg(u) + crownSvg(u) : ""}
+      <span class="uname" style="color:${u ? colorOf(u) : "#222"}">${esc(name)}</span></span>
+      <span class="cb-date">${esc(fmtShortDate(dates[uid]))}</span></li>`;
+  }).join("") || `<li class="empty">List is empty<br>Your ignore-list is empty</li>`;
+  $("ignoreDeleteBtn").hidden = ids.length === 0;
+  $("ignoreCloseBtn").hidden = ids.length !== 0;
+  $("ignoreList").querySelectorAll("li[data-uid]").forEach(el => el.addEventListener("click", () => {
+    state.ignoreSel = el.dataset.uid;
+    renderIgnoreList();
+  }));
+}
+function openIgnoreList() {
+  renderIgnoreList();
+  openModal("ignoreModal", { stack: true });
+}
+$("ignoreDeleteBtn").addEventListener("click", async () => {
+  if (!state.ignoreSel) return;
+  const uid = state.ignoreSel;
+  if (await toggleIgnore(uid)) { state.ignoreSel = null; renderIgnoreList(); }
+});
+$("ignoreCloseBtn").addEventListener("click", closeTopModal);
+
+/* ---------- Incoming / Outgoing DM boxes ---------- */
+/* Fetch all my DM messages (newest chats first, up to 60 per
+   chat — more than a box ever shows). One fetch round serves both
+   the prune and the box list. */
+async function fetchAllDmMessages() {
+  const chatsSnap = await getDocs(query(collection(db, "privateChats"),
+    where("members", "array-contains", state.user.uid), limit(100)));
+  const chats = chatsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+  chats.sort((a, b) => tsMs(b.updatedAt) - tsMs(a.updatedAt));
+  const all = [];
+  for (const c of chats.slice(0, 10)) {
+    const peerId = (c.members || []).find(id => id !== state.user.uid);
+    if (!peerId) continue;
+    const ms = await getDocs(query(collection(db, "privateChats", c.id, "messages"),
+      orderBy("createdAt", "desc"), limit(60)));
+    for (const d of ms.docs) all.push({ id: d.id, chatId: c.id, peerId, ...d.data() });
+  }
+  return all;
+}
+/* Retention (Riad's Community spec — SUPERSEDES the deferred
+   6-day plan): each box keeps the latest 50 messages and deletes
+   anything older than 3 DAYS. Runs on box open + after send +
+   (throttled) on receive. Best-effort and SILENT: the 3-day
+   deletes need the v51 rules publish (until then they are denied
+   and the messages simply stay); the 50-count deletes of a peer's
+   message younger than 3 days are denied by design — the message
+   leaves the box at once (the list is sliced to 50) and is deleted
+   once 3 days old. Messages with a pending serverTimestamp are
+   never deleted (no readable time yet). Returns the set of deleted
+   "chatId/msgId" keys (so a caller that already fetched can hide
+   them without re-reading). */
+async function pruneDmBoxes(preFetched) {
+  if (!state.user) return new Set();
+  try {
+    const all = (preFetched || await fetchAllDmMessages()).filter(m => tsMs(m.createdAt) > 0);
+    const cutoff = Date.now() - 3 * 24 * 60 * 60 * 1000;
+    const del = new Set();
+    for (const box of [all.filter(m => m.senderId !== state.user.uid), all.filter(m => m.senderId === state.user.uid)]) {
+      box.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+      box.forEach((m, i) => { if (i >= 50 || tsMs(m.createdAt) < cutoff) del.add(m.chatId + "/" + m.id); });
+    }
+    if (!del.size) return del;
+    await Promise.allSettled([...del].map(k => {
+      const [chatId, id] = k.split("/");
+      return deleteDoc(doc(db, "privateChats", chatId, "messages", id));
+    }));
+    return del;
+  } catch (_) { /* prune is best-effort — never break the app */ return new Set(); }
+}
+function renderDmBox() {
+  const box = state.dmBox;
+  if (!box) return;
+  $("dmBoxTitle").textContent = box.kind === "incoming" ? "Incoming messages" : "Outgoing messages";
+  $("dmBoxList").innerHTML = box.msgs.map(m => {
+    const peer = state.usersById[m.peerId];
+    const name = peer ? peer.nickname : m.peerId;
+    return `<li data-id="${m.id}" class="${box.selectedId === m.id ? "selected" : ""}">
+      <span class="uname" style="color:${peer ? colorOf(peer) : "#222"}">${peer ? avatarSvg(peer) + crownSvg(peer) : ""}${esc(name)}</span>
+      <span class="cb-date">${esc(fmtShortDate(m.createdAt))}</span>
+      <span class="cb-preview">${esc(m.text || "")}</span></li>`;
+  }).join("") || `<li class="empty">${box.kind === "incoming" ? "No incoming messages." : "No outgoing messages."}</li>`;
+  $("dmBoxList").querySelectorAll("li[data-id]").forEach(el => el.addEventListener("click", () => {
+    box.selectedId = el.dataset.id;
+    renderDmBox();
+    const m = box.msgs.find(x => x.id === el.dataset.id);
+    if (m) openDmMessageView(box.kind, m);
+  }));
+}
+async function openDmBox(kind) {
+  state.dmBox = { kind, msgs: [], selectedId: null };
+  $("dmBoxTitle").textContent = kind === "incoming" ? "Incoming messages" : "Outgoing messages";
+  $("dmBoxList").innerHTML = `<li class="empty">Loading...</li>`;
+  openModal("dmBoxModal", { stack: true });
+  try {
+    // One fetch round: prune from it, then show what's left (so a
+    // pruned message never flashes in the list).
+    const all = await fetchAllDmMessages();
+    const deleted = await pruneDmBoxes(all);
+    const visible = all
+      .filter(m => !deleted.has(m.chatId + "/" + m.id)
+        && (kind === "incoming") !== (m.senderId === state.user.uid));
+    visible.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    state.dmBox.msgs = visible.slice(0, 50);
+    if (state.dmBox.msgs.length) state.dmBox.selectedId = state.dmBox.msgs[0].id;
+    renderDmBox();
+  } catch (e) {
+    $("dmBoxList").innerHTML = `<li class="empty">Could not be loaded.</li>`;
+    toast("Messages could not be loaded: " + (e.code || e.message));
+  }
+}
+function dmBoxSelected() {
+  const box = state.dmBox;
+  if (!box) return null;
+  return box.msgs.find(m => m.id === box.selectedId) || box.msgs[0] || null;
+}
+$("dmBoxReadBtn").addEventListener("click", () => {
+  const m = dmBoxSelected();
+  if (!m) return toast("Choose a message first.");
+  openDmMessageView(state.dmBox.kind, m);
+});
+$("dmBoxAboutBtn").addEventListener("click", () => {
+  const m = dmBoxSelected();
+  const u = m && state.usersById[m.peerId];
+  if (!u) return toast("Choose a message first.");
+  openSearchProfile(u); // About user → the user popup
+});
+/* ---------- DM message view + "Message to X" composer ---------- */
+function openDmMessageView(kind, m) {
+  const peer = state.usersById[m.peerId] || { uid: m.peerId, nickname: m.peerId };
+  state.dmViewMsg = { kind, msg: m, peer };
+  $("dmViewTitle").textContent = `${peer.nickname} - ${timeAgo(m.createdAt)} ago`;
+  $("dmViewText").textContent = m.text || "";
+  openModal("dmViewModal", { stack: true });
+}
+$("dmViewReplyBtn").addEventListener("click", async () => {
+  const v = state.dmViewMsg;
+  if (!v) return;
+  // AVACS: replying to someone who ignored me shows "Can't send".
+  if (await isIgnoredBy(v.peer.uid, state.user.uid)) { showCantSend(); return; }
+  openDmComposer(v.peer);
+});
+$("dmViewAboutBtn").addEventListener("click", () => {
+  const v = state.dmViewMsg;
+  if (!v) return;
+  openSearchProfile(v.peer); // About user → the user popup
+});
+function openDmComposer(peer) {
+  state.dmComposePeer = peer;
+  $("dmComposeTitle").textContent = `Message to ${peer.nickname}`;
+  $("dmComposeInput").value = "";
+  openModal("dmComposeModal", { stack: true });
+  setTimeout(() => $("dmComposeInput").focus(), 50);
+}
+$("dmComposeSmileyBtn").addEventListener("click", () => {
+  // The shared smiley picker inserts into the room composer by
+  // default — point it at this composer while it is open.
+  smileyInsertTarget = "dmComposeInput";
+  smileyReturnModal = "dmComposeModal";
+  openModal("smileyModal");
+});
+$("dmComposeSendBtn").addEventListener("click", async () => {
+  const text = $("dmComposeInput").value.trim();
+  const peer = state.dmComposePeer;
+  if (!text || !peer) return;
+  if (await isIgnoredBy(peer.uid, state.user.uid)) { showCantSend(); return; }
+  const peerLive = state.usersById[peer.uid] || peer;
+  if (!(await pmAllows(peerLive))) { toast("This user accepts private messages from contacts only."); return; }
+  const chatId = dmChatId(state.user.uid, peer.uid);
+  try {
+    await setDoc(doc(db, "privateChats", chatId), {
+      members: [state.user.uid, peer.uid], updatedAt: serverTimestamp()
+    }, { merge: true });
+    await addDoc(collection(db, "privateChats", chatId, "messages"), {
+      senderId: state.user.uid, text, read: false, createdAt: serverTimestamp()
+    });
+    await updateDoc(doc(db, "privateChats", chatId), { updatedAt: serverTimestamp(), lastMessage: text });
+  } catch (e) {
+    toast("Message could not be sent: " + (e.code || e.message));
+    return;
+  }
+  $("dmComposeInput").value = "";
+  closeTopModal();
+  openInfoModal({ title: "Message sent", text: `Message to ${peer.nickname} successfully sent`, closeLabel: "OK" });
+  pruneDmBoxes();
+});
+$("dmComposeInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("dmComposeSendBtn").click(); });
+
+/* ---------- Invitations to rooms ---------- */
+/* Invite `u` to MY CURRENT room. Enforcements (Riad's spec):
+   (a) contacts-only recipient + I'm not in their Contacts book,
+   (b) the recipient ignored me, (c) they're already in the room.
+   A pending invite to the same room is not duplicated. */
+async function inviteToRoom(u) {
+  if (!state.user || !u || u.uid === state.user.uid) return false;
+  const room = state.currentRoom;
+  if (!room) { toast("Join a room first."); return false; }
+  if (u.pmFilter === "contacts" && !(await isContactOf(u.uid, state.user.uid))) {
+    toast("This user accepts invitations from contacts only.");
+    return false;
+  }
+  if (await isIgnoredBy(u.uid, state.user.uid)) { toast("You can not invite this user."); return false; }
+  const target = state.usersById[u.uid];
+  if (target && target.currentRoom === room.id) { toast("Already in this room."); return false; }
+  try {
+    const dup = await getDocs(query(collection(db, "roomInvites"), where("toUid", "==", u.uid)));
+    if (dup.docs.some(d => { const v = d.data(); return v.roomId === room.roomId && v.status === "pending"; })) {
+      toast("Invitation already sent.");
+      return false;
+    }
+    await addDoc(collection(db, "roomInvites"), {
+      fromUid: state.user.uid, fromNick: (myDoc() || {}).nickname || "",
+      toUid: u.uid, roomId: room.roomId, roomName: room.name,
+      createdAt: serverTimestamp(), status: "pending"
+    });
+  } catch (e) {
+    // Until the v51 rules are published, roomInvites is denied by
+    // the default rule — say so instead of failing silently.
+    toast("Invitation could not be sent: " + (e.code || e.message));
+    return false;
+  }
+  toast("Invitation sent.");
+  return true;
+}
+function renderInvitesBox() {
+  const rows = state.invites;
+  if (!rows.includes(state.inviteSel) && rows.length) state.inviteSel = rows[0].id;
+  if (!rows.length) state.inviteSel = null;
+  $("invitesList").innerHTML = rows.map(inv => {
+    const from = state.usersById[inv.fromUid];
+    const name = from ? from.nickname : (inv.fromNick || inv.fromUid);
+    return `<li data-id="${inv.id}" class="${state.inviteSel === inv.id ? "selected" : ""}">
+      <span class="uname" style="color:${from ? colorOf(from) : "#222"}">${from ? avatarSvg(from) + crownSvg(from) : ""}${esc(name)}</span>
+      <span class="cb-date">${esc(fmtShortDate(inv.createdAt))}</span>
+      <span class="cb-preview">${esc(inv.roomName || "")}</span></li>`;
+  }).join("") || `<li class="empty">No invitations<br>You don't have invitations</li>`;
+  $("inviteAcceptBtn").hidden = rows.length === 0;
+  $("inviteDeclineBtn").hidden = rows.length === 0;
+  $("inviteCloseBtn").hidden = rows.length !== 0;
+  $("invitesList").querySelectorAll("li[data-id]").forEach(el => el.addEventListener("click", () => {
+    state.inviteSel = el.dataset.id;
+    renderInvitesBox();
+  }));
+}
+async function openInvitesBox() {
+  state.invites = [];
+  state.inviteSel = null;
+  $("invitesList").innerHTML = `<li class="empty">Loading...</li>`;
+  openModal("invitesModal", { stack: true });
+  try {
+    const snap = await getDocs(query(collection(db, "roomInvites"), where("toUid", "==", state.user.uid)));
+    const cutoff = Date.now() - 8 * 24 * 60 * 60 * 1000;
+    const rows = [];
+    for (const d of snap.docs) {
+      const inv = { id: d.id, ...d.data() };
+      if (inv.status !== "pending") continue;
+      const t = tsMs(inv.createdAt);
+      // Auto-delete after 8 DAYS (the recipient may delete them —
+      // covered by the v51 rules; denied deletes fail silently).
+      if (t > 0 && t < cutoff) { deleteDoc(doc(db, "roomInvites", d.id)).catch(() => {}); continue; }
+      rows.push(inv);
+    }
+    rows.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    state.invites = rows;
+    renderInvitesBox();
+  } catch (e) {
+    $("invitesList").innerHTML = `<li class="empty">Could not be loaded.</li>`;
+    toast("Invitations could not be loaded: " + (e.code || e.message));
+  }
+}
+$("inviteAcceptBtn").addEventListener("click", async () => {
+  const inv = state.invites.find(i => i.id === state.inviteSel);
+  if (!inv) return toast("Choose an invitation first.");
+  const room = state.rooms.find(r => r.roomId === inv.roomId);
+  await deleteDoc(doc(db, "roomInvites", inv.id)).catch(() => {});
+  state.invites = state.invites.filter(i => i.id !== inv.id);
+  state.inviteSel = null;
+  renderInvitesBox();
+  closeTopModal();
+  if (!room) { toast("That room no longer exists."); return; }
+  tryJoinRoom(room.id);
+});
+$("inviteDeclineBtn").addEventListener("click", async () => {
+  const inv = state.invites.find(i => i.id === state.inviteSel);
+  if (!inv) return toast("Choose an invitation first.");
+  await deleteDoc(doc(db, "roomInvites", inv.id)).catch(() => {});
+  state.invites = state.invites.filter(i => i.id !== inv.id);
+  state.inviteSel = null;
+  renderInvitesBox();
+});
+$("inviteCloseBtn").addEventListener("click", closeTopModal);
+
+/* ---------- About community ---------- */
+/* ONLY the 3 stats Riad chose: New for 24h, Total users, Time on
+   server. Aggregates need no new index (single-field range +
+   count). A failed count shows "—" instead of crashing. Total
+   users excludes the placeholder doc. */
+async function openAboutCommunity() {
+  const table = $("aboutCommunityTable");
+  const row = (label, value) => `<div class="profile-row static"><span class="sf-label">${esc(label)}</span><span class="sf-value">${esc(value)}</span></div>`;
+  table.innerHTML = row("New for 24h", "…") + row("Total users", "…") + row("Time on server", fmtDate(new Date()));
+  openModal("aboutCommunityModal", { stack: true });
+  let total = "—", fresh = "—";
+  try {
+    const all = await getCountFromServer(query(collection(db, "users")));
+    total = String(Math.max(0, all.data().count - 1));
+  } catch (_) { /* keep "—" */ }
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const snap = await getCountFromServer(query(collection(db, "users"), where("createdAt", ">=", since)));
+    fresh = String(snap.data().count);
+  } catch (_) { /* keep "—" */ }
+  table.innerHTML = row("New for 24h", fresh) + row("Total users", total) + row("Time on server", fmtDate(new Date()));
+}
+$("aboutCommunityOkBtn").addEventListener("click", closeTopModal);
 
 /* ---------- Find by Room ID ---------- */
 function openRoomIdDialog() {
@@ -2090,10 +2656,12 @@ function openProfile(uid) {
 /* v50: friend requests can no longer be SENT from the UI (Riad
    2026-12-06 — the sidebar Friend requests list is gone in v49, so
    requests could never be accepted). The profile popup's "Friend
-   request" button and the search profile menu's "Add to Contacts
-   book" action are both removed. The underlying data + logic stay
-   intact: the friends collection, state.friendIds refresh and the
-   v45 PM filter ("Accept from Contact Book only") still work. */
+   request" button is removed. v51: the search profile menu's
+   "Add to Contacts book" action is NOT a friend request — it is
+   the one-sided Contacts book save (toggleContact), which Riad
+   asked for in the Community spec. The underlying friends data +
+   logic stay intact; the v45 PM filter no longer uses them (v51:
+   it checks the recipient's one-sided `contacts` array). */
 
 /* v49: was subscribeFriendRequests — the sidebar (incl. the Friend
    requests list) is gone, so the friendRequests subscription goes with
@@ -2335,11 +2903,26 @@ $("searchResultsInfoBtn").addEventListener("click", () => {
    Make gift, Invite to 'd/9', Add/remove ignore. OMITTED in v50
    (Riad — friend requests can no longer be sent): Add to Contacts
    book. "Choose" runs the selected action. */
+/* v51: the user popup (AVACS video 10) — the menu for ANY user.
+   AVACS order where applicable: Private message, Private messages
+   history, Information, Add/Remove Contacts book, Invite to room,
+   Add/remove ignore. NOT built (no such systems): View photo,
+   Photoalbums, Send (files), Transfer from purse, Make gift,
+   Distance. The v50-removed "Send friend request" stays removed —
+   contacts are one-sided saves, NOT friend requests. */
 const SEARCH_PROFILE_ACTIONS = [
   { id: "dm", label: "Private message" },
   { id: "history", label: "Private messages history" },
-  { id: "info", label: "Information" }
+  { id: "info", label: "Information" },
+  { id: "contacts", label: "Add to Contacts book" },
+  { id: "invite", label: "Invite to room" },
+  { id: "ignore", label: "Add to ignore-list" }
 ];
+function searchProfileActionLabel(a, u) {
+  if (a.id === "contacts") return isMyContact(u.uid) ? "Remove from Contacts book" : "Add to Contacts book";
+  if (a.id === "ignore") return isMyIgnored(u.uid) ? "Remove from ignore-list" : "Add to ignore-list";
+  return a.label;
+}
 function openSearchProfile(u) {
   searchState.profileUid = u.uid;
   searchState.profileAction = "dm";
@@ -2358,7 +2941,7 @@ function renderSearchProfileMenu(p) {
   ];
   $("searchProfileMenu").innerHTML =
     SEARCH_PROFILE_ACTIONS.map(a => `
-      <li class="action ${searchState.profileAction === a.id ? "selected" : ""}" data-action="${a.id}">${a.label}</li>`).join("")
+      <li class="action ${searchState.profileAction === a.id ? "selected" : ""}" data-action="${a.id}">${searchProfileActionLabel(a, p)}</li>`).join("")
     + labels.map(l => `<li class="label">${l}</li>`).join("");
   $("searchProfileMenu").querySelectorAll("li.action").forEach(el => el.addEventListener("click", () => {
     searchState.profileAction = el.dataset.action;
@@ -2370,13 +2953,22 @@ $("searchProfileChooseBtn").addEventListener("click", () => {
   if (!u) return closeModals();
   runSearchProfileAction(searchState.profileAction, u);
 });
-function runSearchProfileAction(action, u) {
+async function runSearchProfileAction(action, u) {
   if (action === "dm" || action === "history") {
     closeModals();
     if (requireLogin()) return;
     openDm(u);
   } else if (action === "info") {
     openProfile(u); // openModal (non-stack) closes the search modals
+  } else if (action === "contacts") {
+    if (requireLogin()) return;
+    if (await toggleContact(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
+  } else if (action === "invite") {
+    if (requireLogin()) return;
+    await inviteToRoom(u); // toasts the result (sent / blocked / already there)
+  } else if (action === "ignore") {
+    if (requireLogin()) return;
+    if (await toggleIgnore(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
   }
 }
 
@@ -2386,9 +2978,14 @@ function runSearchProfileAction(action, u) {
 function dmChatId(a, b) { return [a, b].sort().join("__"); }
 
 async function openDm(peer) {
-  // v45: PM filter — a contacts-only user accepts DMs from friends
-  // only. A conversation that already exists (they messaged first, or
-  // were friends before) stays open for replies.
+  // v51: if the peer ignored me, I cannot DM them at all — the
+  // AVACS "Can't send" popup, no matter whether a thread exists.
+  if (await isIgnoredBy(peer.uid, state.user.uid)) { showCantSend(); return; }
+  // v45: PM filter — a contacts-only user accepts DMs from people
+  // in their Contacts book only (v51: the one-sided `contacts`
+  // array, not the friends collection). A conversation that already
+  // exists (they messaged first, or were a contact before) stays
+  // open for replies.
   // v46: the existence check MUST be in try/catch — getDoc on a
   // privateChats doc that does not exist yet is DENIED by the
   // membership rule (resource is null, so "request.auth.uid in
@@ -2438,6 +3035,10 @@ async function openDm(peer) {
       }
     });
     updateMsgBadge();
+    // v51: a received DM ages the boxes — prune at most once a
+    // minute from the live listener (the boxes prune on open too,
+    // and sendDm prunes after every send).
+    if (Date.now() - state.dmPruneAt > 60000) { state.dmPruneAt = Date.now(); pruneDmBoxes(); }
   }, (err) => {
     // A denied read must be visible, not a silently empty modal — but
     // when the user has signed out (guest), this listener dies with
@@ -2451,8 +3052,12 @@ async function openDm(peer) {
 async function sendDm() {
   const text = $("dmInput").value.trim();
   if (!text || !state.dmPeer) return;
+  // v51: ignore re-check — the peer may have ignored me after the
+  // DM was opened. No exception for an existing thread: an ignored
+  // sender cannot write at all.
+  if (await isIgnoredBy(state.dmPeer.uid, state.user.uid)) { showCantSend(); return; }
   // v45: PM filter re-check — a contacts-only peer who never messaged
-  // in this chat and is not a friend cannot receive a first message
+  // in this chat and is not a contact cannot receive a first message
   // (the gate in openDm normally stops this earlier; this covers a
   // filter change made after the DM was opened).
   const peerLive = state.usersById[state.dmPeer.uid] || state.dmPeer;
@@ -2466,6 +3071,9 @@ async function sendDm() {
     senderId: state.user.uid, text, read: false, createdAt: serverTimestamp()
   });
   await updateDoc(doc(db, "privateChats", chatId), { updatedAt: serverTimestamp(), lastMessage: text });
+  // v51: a sent DM ages the boxes — prune the 3-day / 50-per-box
+  // retention (best-effort, never blocks the send).
+  pruneDmBoxes();
 }
 $("dmSendBtn").addEventListener("click", sendDm);
 $("dmInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendDm(); });
@@ -3587,11 +4195,12 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   hideTip();
   // v33: the Search button opens the AVACS "Search by" modal, not a panel.
   if (btn.dataset.view === "search") { openSearchByModal(); return; }
-  // v49: the Community button opens the current room's online users
-  // (the v48 "Who in the room" list) — the sidebar + the Community
-  // panel view are gone. 1st tap shows the name bubble (two-tap
-  // behaviour above); 2nd tap lands here.
-  if (btn.dataset.view === "community") { openCommunityUsers(); return; }
+  // v51: the Community button opens the AVACS Community MENU
+  // (Contacts book / Incoming / Outgoing / Invitations /
+  // Ignore-list / About community). "Who in the room" lives in the
+  // room About popup → More actions now. 1st tap shows the name
+  // bubble (two-tap behaviour above); 2nd tap lands here.
+  if (btn.dataset.view === "community") { openCommunityMenu(); return; }
   // Guests keep the public views (community/rooms/search/leaderboard/help);
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
