@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -718,6 +718,110 @@
     <h3>Who in the room</h3>
     <ul id="roomWhoList" class="user-list"></ul>
   </div>
+
+  <!-- v51: AVACS Community menu (video 10) — the Community toolbar
+       button opens this MENU (select-then-Choose, like More
+       actions), NOT "Who in the room" any more (that stays in the
+       room About popup → More actions). ONLY the 6 items Riad
+       chose: Contacts book, Incoming messages, Outgoing messages,
+       Invitations to rooms, Ignore-list, About community. NOT
+       Incoming files / best photo / Invite friend / Important
+       messages. -->
+  <div id="communityMenuModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Community</h3>
+    <div id="communityMenuOptions" class="search-opt-list"></div>
+    <div class="modal-actions hang-actions">
+      <button id="communityChooseBtn" class="pill-btn">Choose</button>
+    </div>
+  </div>
+
+  <!-- v51: Contacts book — one-sided saves (avatar/gender icon,
+       name, date added, Online/Offline). Tap a row to open the
+       user popup; Info opens the selected contact's profile. -->
+  <div id="contactsModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Contacts book</h3>
+    <ul id="contactsList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="contactsInfoBtn" class="pill-btn">Info</button>
+    </div>
+  </div>
+
+  <!-- v51: Incoming / Outgoing messages — DM boxes (max 50, 3-day
+       retention). Rows: peer name | date | preview. Tap a row (or
+       Read) to open the message view; About user opens the user
+       popup for the peer. -->
+  <div id="dmBoxModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="dmBoxTitle">Incoming messages</h3>
+    <ul id="dmBoxList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="dmBoxReadBtn" class="pill-btn">Read</button>
+      <button id="dmBoxAboutBtn" class="pill-btn">About user</button>
+    </div>
+  </div>
+
+  <!-- v51: DM message view — "Nick - 8 hr(s), 17 min(s) ago"
+       header, the message text, Reply + About user pills. -->
+  <div id="dmViewModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="dmViewTitle"></h3>
+    <p id="dmViewText" class="cb-view-text"></p>
+    <div class="modal-actions hang-actions">
+      <button id="dmViewReplyBtn" class="pill-btn">Reply</button>
+      <button id="dmViewAboutBtn" class="pill-btn">About user</button>
+    </div>
+  </div>
+
+  <!-- v51: "Message to X" composer (video 10) — black dialog,
+       input, Send + Add smiley. Send shows "Message sent". -->
+  <div id="dmComposeModal" class="modal avacs-dialog" hidden>
+    <h3 id="dmComposeTitle">Message to</h3>
+    <input id="dmComposeInput" type="text" maxlength="1000" autocomplete="off" aria-label="Message text">
+    <div class="modal-actions avacs-dialog-actions">
+      <button id="dmComposeSendBtn" class="avacs-dialog-btn">Send</button>
+      <button id="dmComposeSmileyBtn" class="avacs-dialog-btn">Add smiley</button>
+    </div>
+  </div>
+
+  <!-- v51: Invitations to rooms — pending invites TO me (inviter
+       + room + date). Accept joins the room, Decline deletes the
+       invite. Empty state uses AVACS's wording. -->
+  <div id="invitesModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Invitations to rooms</h3>
+    <ul id="invitesList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="inviteAcceptBtn" class="pill-btn">Accept</button>
+      <button id="inviteDeclineBtn" class="pill-btn">Decline</button>
+      <button id="inviteCloseBtn" class="pill-btn" hidden>Close</button>
+    </div>
+  </div>
+
+  <!-- v51: Ignore-list — one-sided blocks (name + date ignored).
+       Delete removes the selected row from ignore. Empty state
+       uses AVACS's wording. -->
+  <div id="ignoreModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Ignore-list</h3>
+    <ul id="ignoreList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="ignoreDeleteBtn" class="pill-btn">Delete</button>
+      <button id="ignoreCloseBtn" class="pill-btn" hidden>Close</button>
+    </div>
+  </div>
+
+  <!-- v51: About community — ONLY New for 24h, Total users,
+       Time on server (Riad's scope). Two-column table + OK. -->
+  <div id="aboutCommunityModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>About community</h3>
+    <div class="profile-table" id="aboutCommunityTable"></div>
+    <div class="modal-actions hang-actions">
+      <button id="aboutCommunityOkBtn" class="pill-btn">OK</button>
+    </div>
+  </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
@@ -725,6 +829,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=50"></script>
+<script type="module" src="app.js?v=51"></script>
 </body>
 </html>
