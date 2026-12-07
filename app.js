@@ -1998,10 +1998,26 @@ function renderMoreActions(room) {
   ];
   $("roomMoreOptions").innerHTML = actions.map(a => `
     <button type="button" class="search-opt ${state.roomMore.action === a.id ? "selected" : ""}" data-act="${a.id}">${esc(a.label)}</button>`).join("");
-  $("roomMoreOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+  $("roomMoreOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", async () => {
+    // v53: DIRECT-TAP (Riad 2026-12-07 ~14:31) — tapping an item
+    // executes it at once; the selection is still recorded so "Show"
+    // runs the same item if the user prefers the pill.
     state.roomMore.action = b.dataset.act;
-    renderMoreActions(room);
+    // v53: remember a direct-tap run so the Show pill right after it
+    // does not re-run a toggle (see the Show handler below).
+    state.roomMore.lastDirectRun = b.dataset.act;
+    await runMoreAction(room, b.dataset.act);
   }));
+}
+// v53: the action executor, shared by direct-tap and the Show pill.
+async function runMoreAction(room, action) {
+  if (action === "move") { closeModals(); await tryJoinRoom(room.id); }
+  else if (action === "fav") { await toggleFavRoom(room); renderMoreActions(room); renderRoomsPanel(); }
+  else if (action === "owner") {
+    if (!state.usersById[room.ownerId]) { toast("The owner has no profile."); return; }
+    closeModals(); openProfile(room.ownerId);
+  }
+  else if (action === "who") { openWhoInRoom(room); }
 }
 async function toggleFavRoom(room) {
   if (requireLogin()) return;
@@ -2021,14 +2037,17 @@ async function toggleFavRoom(room) {
 $("roomMoreShowBtn").addEventListener("click", async () => {
   const room = state.rooms.find(r => r.id === state.roomMore?.roomId);
   if (!room) return;
-  const action = state.roomMore.action;
-  if (action === "move") { closeModals(); await tryJoinRoom(room.id); }
-  else if (action === "fav") { await toggleFavRoom(room); renderMoreActions(room); renderRoomsPanel(); }
-  else if (action === "owner") {
-    if (!state.usersById[room.ownerId]) { toast("The owner has no profile."); return; }
-    closeModals(); openProfile(room.ownerId);
+  // v53: if this exact action was JUST run by a direct tap on the
+  // item, Show is a no-op — re-running "fav" here would toggle it
+  // straight back. The flag is consumed, so a later Show tap runs
+  // normally. (For "move"/"owner" the modal is already closed and
+  // for "who" re-opening is harmless, so the guard only bites "fav".)
+  if (state.roomMore.action === "fav" && state.roomMore.action === state.roomMore.lastDirectRun) {
+    state.roomMore.lastDirectRun = null;
+    renderMoreActions(room);
+    return;
   }
-  else if (action === "who") { openWhoInRoom(room); }
+  await runMoreAction(room, state.roomMore.action);
 });
 
 /* ---------- Who in the room ---------- */
@@ -2054,7 +2073,8 @@ function openCommunityUsers() {
 /* ============================================================
    v51 — AVACS COMMUNITY (Riad's video 10, ~53s + his spec
    2026-12-07 ~08:34). The Community button opens a MENU
-   (select-then-Choose, like More actions) with ONLY the 6 items
+   (v53: DIRECT-TAP — tapping an item opens it at once; the
+   "Choose" pill opens the selected item too) with ONLY the 6 items
    he chose: Contacts book, Incoming messages, Outgoing messages,
    Invitations to rooms, Ignore-list, About community.
    NOT built: Incoming files, This week best photo, Last week's
@@ -2086,8 +2106,13 @@ function renderCommunityMenu() {
   $("communityMenuOptions").innerHTML = COMMUNITY_MENU.map(m => `
     <button type="button" class="search-opt ${state.communitySel === m.id ? "selected" : ""}" data-act="${m.id}">${esc(m.label)}</button>`).join("");
   $("communityMenuOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
+    // v53: DIRECT-TAP (Riad 2026-12-07 ~14:31) — tapping an item
+    // opens it at once; the selection is still recorded so "Choose"
+    // opens the same item if the user prefers the pill. No re-render
+    // here: the item opens immediately, so the menu sits underneath
+    // the new view (stacked) with this item still selected.
     state.communitySel = b.dataset.act;
-    renderCommunityMenu();
+    openCommunityItem(state.communitySel);
   }));
 }
 $("communityChooseBtn").addEventListener("click", () => openCommunityItem(state.communitySel));
