@@ -2006,6 +2006,12 @@ function renderMoreActions(room) {
     // v53: remember a direct-tap run so the Show pill right after it
     // does not re-run a toggle (see the Show handler below).
     state.roomMore.lastDirectRun = b.dataset.act;
+    // v53.1: RE-RENDER so the highlight matches state (same stale-
+    // highlight bug as the Community menu — Show reads state, so
+    // without this it ran the last direct-tapped action instead of
+    // the highlighted one). runMoreAction re-renders again after a
+    // "fav" toggle; the double render is idempotent.
+    renderMoreActions(room);
     await runMoreAction(room, b.dataset.act);
   }));
 }
@@ -2108,10 +2114,15 @@ function renderCommunityMenu() {
   $("communityMenuOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", () => {
     // v53: DIRECT-TAP (Riad 2026-12-07 ~14:31) — tapping an item
     // opens it at once; the selection is still recorded so "Choose"
-    // opens the same item if the user prefers the pill. No re-render
-    // here: the item opens immediately, so the menu sits underneath
-    // the new view (stacked) with this item still selected.
+    // opens the same item if the user prefers the pill.
+    // v53.1: RE-RENDER after recording the selection — without it
+    // the highlight goes stale (it kept showing the previous item)
+    // while state moved on, so "Choose" (which reads state) opened
+    // the last direct-tapped item instead of the highlighted one.
+    // The menu sits underneath the opened view (stacked), so the
+    // re-render is invisible to the user.
     state.communitySel = b.dataset.act;
+    renderCommunityMenu();
     openCommunityItem(state.communitySel);
   }));
 }
