@@ -1520,10 +1520,14 @@ function renderChatLog(messages) {
       const sender = state.usersById[m.senderId];
       // System text is "{nick} [moved to room 'X']" / "{nick} [joined room]":
       // the name keeps its colour, the bracket part is black (video).
+      // v55.1: the name is a .sender span (not a plain <b>) so tapping
+      // it opens the Chat menu, exactly like a regular message name —
+      // the .sender click binding below covers it, and its `if (u)`
+      // guard does nothing when the user is not in the cache.
       const cut = (m.text || "").indexOf(" [");
       const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
       const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
-      return `<div class="line sys${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<b style="color:${colorOf(sender)}">${esc(namePart)}</b>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
+      return `<div class="line sys${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(namePart)}</span>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
@@ -3266,16 +3270,20 @@ $("searchResultsInfoBtn").addEventListener("click", () => {
    v55: the AVACS "Chat menu" (video 12) — opens when a user's name
    is tapped in the room (the chat-log name click routes here now)
    and from Search / contacts / Who in the room, which share this
-   menu. 13 items in AVACS order. NOT built (Riad — added LATER):
-   View photo, Photoalbums, Send (files), Distance, Make gift.
+   menu. 12 items in AVACS order. NOT built (Riad — added LATER):
+   View photo, Photoalbums, Send (files), Distance, Make gift,
+   Transfer from purse (v55.2: removed from the menu — Riad says
+   LATER; the Purse panel transfer history stays, and the transfer
+   dialog itself stays for later).
    NOT built (not needed): Link to chat, Message to chat.
    "Information" opens the simple profile popup (its full content
-   comes later); Rating shows the numeric value only (rank names
-   later). Room items (Set "Read only", About room, Turn on/off
-   Antiflood, Who have access) belong to the room the menu was
-   opened from — the current room. Direct-tap (v53) runs an item
-   at once; Choose and Apply both run the selected item; "Who in
-   room" opens the room's online list. */
+   comes later); Rating shows the plain "Rating" label (the number
+   lives inside the Rating dialog, rank names later). Room items
+   (Set "Read only", About room, Turn on/off Antiflood, Who have
+   access) belong to the room the menu was opened from — the
+   current room. Direct-tap (v53) runs an item at once; Choose and
+   Apply both run the selected item; "Who in room" opens the room's
+   online list. */
 const SEARCH_PROFILE_ACTIONS = [
   { id: "dm", label: "Private message" },
   { id: "history", label: "Private messages history" },
@@ -3287,7 +3295,6 @@ const SEARCH_PROFILE_ACTIONS = [
   { id: "aboutroom", label: "About room" },
   { id: "antiflood", label: "Turn on/off Antiflood" },
   { id: "whoaccess", label: "Who have access" },
-  { id: "transfer", label: "Transfer from purse" }, // v54: send coins from my purse
   { id: "invite", label: "Invite to room" },
   { id: "ignore", label: "Add to ignore-list" }
 ];
@@ -3314,7 +3321,8 @@ function chatMenuActions(u) {
 function searchProfileActionLabel(a, u) {
   if (a.id === "contacts") return isMyContact(u.uid) ? "Remove from Contacts book" : "Add to Contacts book";
   if (a.id === "ignore") return isMyIgnored(u.uid) ? "Remove from ignore-list" : "Add to ignore-list";
-  if (a.id === "rating") return `Rating [${userRatingOf(u)}]`;
+  // v55.2: Rating shows just "Rating" in the menu (AVACS) — the
+  // number lives inside the Rating dialog, not in the menu item.
   if (a.id === "antiflood") {
     const room = chatMenuRoom();
     return antifloodActive(room) ? "Turn off Antiflood" : "Turn on Antiflood";
@@ -3330,6 +3338,23 @@ function openSearchProfile(u) {
   renderSearchProfileMenu(u);
   openModal("searchProfileModal", { stack: true });
 }
+/* v55.2: AVACS menu icons (hand-drawn inline SVG, AVACS size) —
+   Information = blue "i", Set "Read only" = gold crown,
+   Add to Contacts book = notebook. The other items have no icon
+   in AVACS. The info circle carries a white stroke so it still
+   reads on the blue selected row. */
+function chatMenuIcon(id) {
+  if (id === "info") return `<svg class="cm-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1e6fd9" stroke="#fff" stroke-width="1"/><rect x="10.8" y="10" width="2.4" height="8" rx="1.2" fill="#fff"/><circle cx="12" cy="7" r="1.6" fill="#fff"/></svg>`;
+  if (id === "readonly") return `<svg class="cm-icon" viewBox="0 0 40 36" aria-hidden="true"><path d="M3 31 L5 11 L11 16 L14 21 L20 22 L26 21 L29 16 L35 11 L37 31 Z" fill="#e8a020" stroke="#b97d10" stroke-width="1.3" stroke-linejoin="round"/><rect x="3" y="26.5" width="34" height="4.5" fill="#8a5a08"/><circle cx="5" cy="11" r="1.7" fill="#ffd97a"/><circle cx="35" cy="11" r="1.7" fill="#ffd97a"/><circle cx="20" cy="8" r="1.7" fill="#ffd97a"/></svg>`;
+  if (id === "contacts") return `<svg class="cm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="#fff" stroke="#e07830" stroke-width="1.6"/><line x1="9" y1="8" x2="16" y2="8" stroke="#e07830" stroke-width="1.6"/><line x1="9" y1="12" x2="16" y2="12" stroke="#e07830" stroke-width="1.6"/><line x1="9" y1="16" x2="14" y2="16" stroke="#e07830" stroke-width="1.6"/><line x1="5" y1="7" x2="3" y2="7" stroke="#e07830" stroke-width="1.6"/><line x1="5" y1="12" x2="3" y2="12" stroke="#e07830" stroke-width="1.6"/><line x1="5" y1="17" x2="3" y2="17" stroke="#e07830" stroke-width="1.6"/></svg>`;
+  return "";
+}
+/* v55.2: AVACS group dividers — thin gold lines between item
+   groups (Private message/history | Information…Contacts |
+   About room…Who have access | Invite/ignore). The divider falls
+   on the last visible item of a group when a later group follows,
+   so gating (manager-only, private-only) moves it correctly. */
+const CHAT_MENU_GROUP = { dm: 1, history: 1, info: 3, rating: 3, status: 3, readonly: 3, contacts: 3, aboutroom: 4, antiflood: 4, whoaccess: 4, invite: 5, ignore: 5 };
 function renderSearchProfileMenu(p) {
   const actions = chatMenuActions(p);
   // The selected action may have been hidden by gating (e.g. the
@@ -3337,15 +3362,16 @@ function renderSearchProfileMenu(p) {
   if (!actions.some(a => a.id === searchState.profileAction)) {
     searchState.profileAction = actions.length ? actions[0].id : "dm";
   }
-  const labels = [
-    "No photo",
-    ...(hasCrown(p) ? [`${esc(p.nickname)} - ${roleLabel(p.role)}`] : []),
-    "Distance is unknown"
-  ];
+  // v55.2: NO "No photo" / role / "Distance is unknown" label rows
+  // (Riad: they do not belong in the menu). AVACS icons on the
+  // items that have them, and a gold divider after the last visible
+  // item of a group when a later group follows.
   $("searchProfileMenu").innerHTML =
-    actions.map(a => `
-      <li class="action ${searchState.profileAction === a.id ? "selected" : ""}" data-action="${a.id}">${searchProfileActionLabel(a, p)}</li>`).join("")
-    + labels.map(l => `<li class="label">${l}</li>`).join("");
+    actions.map((a, i) => {
+      const next = actions[i + 1];
+      const groupEnd = next && CHAT_MENU_GROUP[next.id] > CHAT_MENU_GROUP[a.id];
+      return `<li class="action ${searchState.profileAction === a.id ? "selected" : ""}${groupEnd ? " group-end" : ""}" data-action="${a.id}">${chatMenuIcon(a.id)}${searchProfileActionLabel(a, p)}</li>`;
+    }).join("");
   $("searchProfileMenu").querySelectorAll("li.action").forEach(el => el.addEventListener("click", async () => {
     // v55: DIRECT-TAP (v53 style) — tapping an item runs it at once;
     // the selection is still recorded so Choose/Apply run the same
@@ -3362,7 +3388,6 @@ function runChatMenuSelected() {
   if (!u) return closeModals();
   runSearchProfileAction(searchState.profileAction, u);
 }
-$("searchProfileChooseBtn").addEventListener("click", runChatMenuSelected);
 $("searchProfileApplyBtn").addEventListener("click", runChatMenuSelected);
 $("searchProfileWhoBtn").addEventListener("click", () => {
   const room = chatMenuRoom();
@@ -3378,10 +3403,17 @@ async function runSearchProfileAction(action, u) {
   } else if (action === "info") {
     openProfile(u.uid); // v55: the simple info popup (full Information content comes later)
   } else if (action === "rating") {
+    // v55.2: AVACS Rating dialog — a proper two-column table
+    // (Messages / Private messages / Rating), number only for now
+    // (rank names are deferred — do NOT invent one), OK button.
     openInfoModal({
-      title: `Rating - ${u.nickname}`,
-      text: `Messages: ${Number(u.messageCount) || 0} • Private messages: ${Number(u.pmCount) || 0} • Rating: ${userRatingOf(u)}`,
-      closeLabel: "Close"
+      title: "Rating",
+      bodyHtml: `<div class="rating-table">`
+        + `<div class="rt-row"><span class="rt-label">Messages</span><span class="rt-value">${Number(u.messageCount) || 0}</span></div>`
+        + `<div class="rt-row"><span class="rt-label">Private messages</span><span class="rt-value">${Number(u.pmCount) || 0}</span></div>`
+        + `<div class="rt-row"><span class="rt-label">Rating</span><span class="rt-value">${userRatingOf(u)}</span></div>`
+        + `</div>`,
+      closeLabel: "OK"
     });
   } else if (action === "status") {
     openInfoModal({
@@ -3410,9 +3442,6 @@ async function runSearchProfileAction(action, u) {
   } else if (action === "invite") {
     if (requireLogin()) return;
     await inviteToRoom(u); // toasts the result (sent / blocked / already there)
-  } else if (action === "transfer") {
-    if (requireLogin()) return;
-    openPurseTransfer(u); // v54: send coins from my purse
   } else if (action === "ignore") {
     if (requireLogin()) return;
     if (await toggleIgnore(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
@@ -4297,9 +4326,20 @@ async function saveProfileField(updates, okMsg) {
    info, the "Apply new nick color" step and the "Nick already
    exists" popup. Title / text / primary button are set by JS. */
 let infoModalPrimaryCb = null;
-function openInfoModal({ title, text, primaryLabel, onPrimary, closeLabel }) {
+function openInfoModal({ title, text, bodyHtml, primaryLabel, onPrimary, closeLabel }) {
   $("infoModalTitle").textContent = title || "ℹ️ Information";
-  $("infoModalText").textContent = text || "";
+  // v55.2: bodyHtml renders a rich body (e.g. the Rating table) in
+  // #infoModalBody; plain callers still use the text paragraph.
+  if (bodyHtml) {
+    $("infoModalText").hidden = true;
+    const body = $("infoModalBody");
+    body.hidden = false;
+    body.innerHTML = bodyHtml;
+  } else {
+    $("infoModalBody").hidden = true;
+    $("infoModalText").hidden = false;
+    $("infoModalText").textContent = text || "";
+  }
   const primary = $("infoModalPrimary");
   if (primaryLabel) {
     primary.hidden = false;
