@@ -1126,6 +1126,11 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .who-row.selected { background: linear-gradient(#7d8df0, #5b6ee0); color: #fff; }
 .who-row.selected .who-name, .who-row.selected .who-loc, .who-row.selected .who-gender { color: #fff; }
 .who-name { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v56.1: the nick is a real span (not a bare text node inside the
+   flex .who-name) — a bare text node becomes an anonymous flex
+   item, which some phone WebViews collapse to zero width, hiding
+   the name and leaving only the country (Riad 2026-12-09). */
+.who-nick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .who-gender { font-size: 20px; line-height: 1; }
 .who-gender.male { color: #2b7de9; }
 .who-gender.female { color: #e83e8c; }
