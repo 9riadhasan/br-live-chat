@@ -2662,7 +2662,7 @@ function openContactsBook() {
 $("contactsInfoBtn").addEventListener("click", () => {
   const u = state.contactSel && state.usersById[state.contactSel];
   if (!u) return toast("Choose a contact first.");
-  openProfile(u.uid); // Info → the selected contact's profile popup
+  openAboutUser(u); // v56.2 (Riad 2026-12-09): Info → the full About user dialog (9 fields), like Who in room — AVACS shows the same full info from the Contacts book, not the small profile popup
 });
 
 /* ---------- Ignore-list (one-sided) ---------- */
