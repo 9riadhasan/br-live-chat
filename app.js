@@ -117,6 +117,10 @@ const state = {
   invisSel: "2h",       // v54: selected invisibility period
   roomBgRoom: null,     // v54: room whose background is being changed
   purseTransferPeer: null, // v54: peer of the Transfer from purse dialog
+  whoRoom: null,         // v56: room shown in the "Users in room" dialog
+  whoSel: null,          // v56: selected uid in the "Users in room" dialog
+  aboutUserUid: null,    // v56: uid shown in the "About user" dialog
+  personalInfoUid: null, // v56: uid shown in the "Personal data" dialog
 };
 
 /* ---------- Small helpers ---------- */
@@ -2386,12 +2390,144 @@ $("roomMoreShowBtn").addEventListener("click", async () => {
 });
 
 /* ---------- Who in the room ---------- */
+/* v56 — AVACS "Users in room" (Riad 2026-12-09, video 13): the
+   dialog lists the users currently in the room — gender icon +
+   name on the left, Country + City on the right (like AVACS
+   "IRAN, Dhakahh"). Tapping a row SELECTS it (highlighted);
+   "About user" opens the About user dialog for the selected user
+   and "Set to read-only" (manager-only) runs the read-only flow.
+   The first occupant is auto-selected so the buttons always have
+   a target. Opens from the Chat menu "Who in room" button and
+   from About room → More menu "Who in the room". */
 function openWhoInRoom(room) {
-  const occ = roomOccupants(room.id).users;
-  $("roomWhoList").innerHTML = occ.map(userRow).join("") || "<li>No one is in this room.</li>";
-  bindUserRows($("roomWhoList"));
+  state.whoRoom = room;
+  state.whoSel = null;
+  renderWhoInRoom();
   openModal("roomWhoModal", { stack: true });
 }
+function renderWhoInRoom() {
+  const room = state.whoRoom;
+  if (!room) return;
+  const occ = roomOccupants(room.id).users;
+  if (!occ.some(u => u.uid === state.whoSel)) state.whoSel = occ.length ? occ[0].uid : null;
+  const list = $("roomWhoList");
+  list.innerHTML = occ.map(u => {
+    const sym = u.gender === "male" ? "♂" : u.gender === "female" ? "♀" : "";
+    const symClass = u.gender === "male" ? "male" : u.gender === "female" ? "female" : "";
+    const loc = [u.country ? String(u.country).toUpperCase() : "", u.city || ""].filter(Boolean).join(", ");
+    return `<li class="who-row ${u.uid === state.whoSel ? "selected" : ""}" data-uid="${u.uid}">`
+      + `<span class="who-name"><span class="who-gender ${symClass}">${sym}</span>${esc(u.nickname)}</span>`
+      + `<span class="who-loc">${esc(loc)}</span></li>`;
+  }).join("") || `<li class="who-empty">No one is in this room.</li>`;
+  list.querySelectorAll("li.who-row").forEach(el => el.addEventListener("click", () => {
+    state.whoSel = el.dataset.uid;
+    renderWhoInRoom();
+  }));
+  // "Set to read-only" is manager-only (creator / moderator /
+  // owner / admin) — hidden for everyone else, like the Chat menu.
+  const me = state.user ? state.user.uid : null;
+  const manager = room && me ? (isRoomManager(room, me) || state.profile?.role === "admin") : false;
+  $("roomWhoReadonlyBtn").hidden = !manager;
+}
+$("roomWhoAboutBtn").addEventListener("click", () => {
+  const u = state.whoSel && state.usersById[state.whoSel];
+  if (!u) return toast("Choose a user first.");
+  openAboutUser(u);
+});
+$("roomWhoReadonlyBtn").addEventListener("click", async () => {
+  const u = state.whoSel && state.usersById[state.whoSel];
+  const room = state.whoRoom;
+  if (!u || !room) return;
+  if (requireLogin()) return;
+  await runSetReadOnly(room, u);
+});
+
+/* v56 — AVACS "About user" (Riad 2026-12-09, video 13): the full
+   Information content. EXACTLY these 9 fields (Riad's text spec):
+   Nick, UID, Gender, Nick colour (the colour CODE — #000000 for a
+   new ID that never picked one, the chosen code otherwise),
+   Country/region, City (profile, or "unknown"), In chat since
+   (registration date), Last visit (last online date), Now in room
+   (public room = room name; private room = "[hidden]").
+   NOT included: Record type / Family status / Friends count /
+   Brothers-sisters — Riad did not list them and our app does not
+   collect that data; do not invent it. Replaces the simple profile
+   popup for the Chat menu "Information" action. */
+function openAboutUser(u) {
+  if (!u) return;
+  state.aboutUserUid = u.uid;
+  const nickColorCode = (/^#[0-9a-fA-F]{6}$/.test(u.nickColor || "")) ? String(u.nickColor).toUpperCase() : "#000000";
+  const gender = u.gender === "male" ? "Male" : u.gender === "female" ? "Female" : u.gender === "other" ? "Other" : "unknown";
+  const country = u.country ? String(u.country).toUpperCase() : "unknown";
+  const city = u.city ? String(u.city) : "unknown";
+  const rows = [
+    ["Nick", u.nickname || ""],
+    ["UID", u.brId || ""],
+    ["Gender", gender],
+    ["Nick color", nickColorCode],
+    ["Country/region", country],
+    ["City", city],
+    ["In chat since", isoDate(u.createdAt) || "—"],
+    ["Last visit", isoDate(u.lastSeen) || "—"],
+    ["Now in room", nowInRoomValue(u)]
+  ];
+  $("aboutUserTable").innerHTML = rows.map(([label, value]) =>
+    `<div class="rt-row"><span class="rt-label">${label}</span><span class="rt-value">${esc(String(value))}</span></div>`).join("");
+  openModal("aboutUserModal", { stack: true });
+}
+/* "Now in room": a public room shows its name; a private room
+   shows "[hidden]" (AVACS). No room (offline / logged out) shows "—". */
+function nowInRoomValue(u) {
+  const roomId = u.currentRoom;
+  if (!roomId) return "—";
+  const room = (state.rooms || []).find(r => r.id === roomId);
+  if (!room) return "—";
+  if (room.locked) return "[hidden]";
+  return room.name || "—";
+}
+$("aboutUserPersonalBtn").addEventListener("click", () => {
+  const u = state.aboutUserUid && state.usersById[state.aboutUserUid];
+  if (!u) return;
+  openPersonalInfo(u);
+});
+$("aboutUserIgnoreBtn").addEventListener("click", async () => {
+  const u = state.aboutUserUid && state.usersById[state.aboutUserUid];
+  if (!u) return;
+  if (requireLogin()) return;
+  await toggleIgnore(u.uid);
+});
+
+/* v56 — AVACS "Personal data" (video 13): First name, Second
+   name, Birthday, Zodiac sign, Chinese sign, and a "More about
+   user" button. Values come from the profile's personal fields;
+   missing values show the AVACS fallbacks ("Date unknown" /
+   "Sign unknown"). "More about user" shows the bio, or "There is
+   no added info for this user." when the bio is empty. */
+function openPersonalInfo(u) {
+  if (!u) return;
+  state.personalInfoUid = u.uid;
+  const bd = parseBirthday(u.birthday);
+  const rows = [
+    ["First name", u.firstName || ""],
+    ["Second name", u.lastName || ""],
+    ["Birthday", u.birthday ? String(u.birthday) : "Date unknown"],
+    ["Zodiac sign", bd ? (zodiacSign(bd.month, bd.day) || "Sign unknown") : "Sign unknown"],
+    ["Chinese sign", bd ? (chineseSign(bd.year) || "Sign unknown") : "Sign unknown"]
+  ];
+  $("personalInfoTable").innerHTML = rows.map(([label, value]) =>
+    `<div class="rt-row"><span class="rt-label">${label}</span><span class="rt-value">${esc(String(value))}</span></div>`).join("");
+  openModal("personalInfoModal", { stack: true });
+}
+$("personalInfoMoreBtn").addEventListener("click", () => {
+  const u = state.personalInfoUid && state.usersById[state.personalInfoUid];
+  if (!u) return;
+  const bio = (u.bio || "").trim();
+  openInfoModal({
+    title: "More about user",
+    text: bio ? bio : "There is no added info for this user.",
+    closeLabel: "OK"
+  });
+});
 
 /* v51: the Community toolbar button opens the AVACS Community
    MENU now (openCommunityMenu below) — the v48 "Who in the room"
@@ -2793,7 +2929,8 @@ async function inviteToRoom(u) {
     toast("Invitation could not be sent: " + (e.code || e.message));
     return false;
   }
-  toast("Invitation sent.");
+  // v56: no toast on success — the caller (Chat menu) shows the
+  // AVACS confirmation dialog instead. Failure toasts stay.
   return true;
 }
 function renderInvitesBox() {
@@ -3295,6 +3432,7 @@ const SEARCH_PROFILE_ACTIONS = [
   { id: "aboutroom", label: "About room" },
   { id: "antiflood", label: "Turn on/off Antiflood" },
   { id: "whoaccess", label: "Who have access" },
+  { id: "transfer", label: "Transfer from purse" },
   { id: "invite", label: "Invite to room" },
   { id: "ignore", label: "Add to ignore-list" }
 ];
@@ -3327,6 +3465,12 @@ function searchProfileActionLabel(a, u) {
     const room = chatMenuRoom();
     return antifloodActive(room) ? "Turn off Antiflood" : "Turn on Antiflood";
   }
+  // v56: the Invite label carries the CURRENT room name, like AVACS
+  // ("Invite to 'Rrr'"). Without a room it falls back to the plain label.
+  if (a.id === "invite") {
+    const room = chatMenuRoom();
+    return room ? `Invite to '${room.name}'` : "Invite to room";
+  }
   return a.label;
 }
 function openSearchProfile(u) {
@@ -3351,10 +3495,10 @@ function chatMenuIcon(id) {
 }
 /* v55.2: AVACS group dividers — thin gold lines between item
    groups (Private message/history | Information…Contacts |
-   About room…Who have access | Invite/ignore). The divider falls
+   About room…Who have access | Transfer/Invite/ignore). The divider falls
    on the last visible item of a group when a later group follows,
    so gating (manager-only, private-only) moves it correctly. */
-const CHAT_MENU_GROUP = { dm: 1, history: 1, info: 3, rating: 3, status: 3, readonly: 3, contacts: 3, aboutroom: 4, antiflood: 4, whoaccess: 4, invite: 5, ignore: 5 };
+const CHAT_MENU_GROUP = { dm: 1, history: 1, info: 3, rating: 3, status: 3, readonly: 3, contacts: 3, aboutroom: 4, antiflood: 4, whoaccess: 4, transfer: 5, invite: 5, ignore: 5 };
 function renderSearchProfileMenu(p) {
   const actions = chatMenuActions(p);
   // The selected action may have been hidden by gating (e.g. the
@@ -3401,7 +3545,7 @@ async function runSearchProfileAction(action, u) {
     if (requireLogin()) return;
     openDm(u);
   } else if (action === "info") {
-    openProfile(u.uid); // v55: the simple info popup (full Information content comes later)
+    openAboutUser(u); // v56: the full About user dialog (9 fields), AVACS-style — replaces the simple profile popup
   } else if (action === "rating") {
     // v55.2: AVACS Rating dialog — a proper two-column table
     // (Messages / Private messages / Rating), number only for now
@@ -3439,9 +3583,25 @@ async function runSearchProfileAction(action, u) {
     if (requireLogin()) return;
     if (!room) return toast("Join a room first.");
     openWhoHaveAccess(room);
+  } else if (action === "transfer") {
+    // v56: Transfer from purse is BACK in the Chat menu (Riad:
+    // "এখন ফিরবে" — it returns now). Reuses the v54 transfer dialog
+    // (amount entry, balance-limited, not-enough handling).
+    if (requireLogin()) return;
+    openPurseTransfer(u);
   } else if (action === "invite") {
     if (requireLogin()) return;
-    await inviteToRoom(u); // toasts the result (sent / blocked / already there)
+    // v56: on success show the AVACS confirmation dialog
+    // ("Invitation to room 'Rrr' sent to user d", OK) — the old
+    // "Invitation sent." toast gave no visible confirmation.
+    if (await inviteToRoom(u)) {
+      const r = chatMenuRoom();
+      openInfoModal({
+        title: `Invite to '${r ? r.name : ""}'`,
+        text: `Invitation to room '${r ? r.name : ""}' sent to user ${u.nickname}`,
+        closeLabel: "OK"
+      });
+    }
   } else if (action === "ignore") {
     if (requireLogin()) return;
     if (await toggleIgnore(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
@@ -3459,7 +3619,9 @@ async function runSetReadOnly(room, u) {
   if (u.uid === me) return toast("You cannot set yourself read-only.");
   if (u.uid === room.ownerId) return toast("The room owner cannot be set read-only.");
   if (u.uid === room.creatorId) return toast("The room creator cannot be set read-only.");
-  if (!isRoomManager(room, me)) return toast("Only the room creator, a moderator or the owner can do this.");
+  // v56: an admin may also restrict (the "Users in room" Set to
+  // read-only button is shown to creator / moderator / owner / admin).
+  if (!isRoomManager(room, me) && state.profile?.role !== "admin") return toast("Only the room creator, a moderator or the owner can do this.");
   if (isReadOnly(room, u.uid)) {
     // AVACS "Already Read Only" — offer to withdraw the restriction.
     openInfoModal({
