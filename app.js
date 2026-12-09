@@ -1150,8 +1150,10 @@ function friendlyAuthError(err) {
    pale-yellow value, selected row blue) with a lavender "Settings"
    header + X and bottom "Change" / "Main menu" pills — the same
    row look as the Profile table. Rows in AVACS order: Change user,
-   Accept Private Messages, Color in chat, then our Private Chat
-   inbox row (kept so DMs stay reachable; NOT an AVACS option).
+   Accept Private Messages, Color in chat. (v45 also had our Private
+   Chat inbox row here — NOT an AVACS option, kept so DMs stayed
+   reachable; v56.3 removed it per Riad, DMs stay reachable via
+   Community → Incoming/Outgoing messages and the Chat menu.)
    Tapping a row selects it AND opens its editor (like the Profile
    table); "Change" opens the editor for the selected row; "Main
    menu" closes the panel. The v44 menu + Account / My Profile /
@@ -1178,12 +1180,14 @@ let settingsSelected = "changeUser"; // AVACS f_010 highlights "Change user"
 // possibly-stale cache for the value it just wrote.
 function renderSettingsTable(overrides = {}) {
   const me = myDoc();
-  const unread = state.unreadDmCount || 0;
+  // v56.3 (Riad 2026-12-09): the "Private Chat" inbox row is REMOVED
+  // from Settings — it was not an AVACS option (kept in v45 so DMs
+  // stayed reachable). DMs are still reachable via Community →
+  // Incoming/Outgoing messages and via the Chat menu.
   const rows = [
     { key: "changeUser", label: "Change user", value: "" },
     { key: "pmFilter", label: "Accept Private Messages", value: pmFilterLabel(overrides.pmFilter) },
-    { key: "chatColor", label: "Color in chat", value: overrides.chatColor ? chatColorOf({ chatColor: overrides.chatColor }) : chatColorOf(me) },
-    { key: "inbox", label: "Private Chat", value: unread ? `${unread} new` : "" }
+    { key: "chatColor", label: "Color in chat", value: overrides.chatColor ? chatColorOf({ chatColor: overrides.chatColor }) : chatColorOf(me) }
   ];
   $("settingsTable").innerHTML = rows.map(r => `
     <button type="button" class="profile-row ${settingsSelected === r.key ? "selected" : ""}" data-set="${r.key}">
@@ -1198,7 +1202,6 @@ function openSettingsEditor(key) {
   if (key === "changeUser") openLogoutConfirm();
   else if (key === "pmFilter") openPmFilterModal();
   else if (key === "chatColor") openChatColorModal();
-  else if (key === "inbox") { showView("messages"); showPanel(); }
 }
 $("settingsChangeBtn").addEventListener("click", () => openSettingsEditor(settingsSelected));
 $("settingsMainMenuBtn").addEventListener("click", hidePanel);
@@ -5058,7 +5061,7 @@ function askCurrentPassword() {
 
 // Unread private messages: count unread (read == false) messages sent
 // by others across all my private chats. Shown on the Profile toolbar
-// button and on the inbox entry inside the Settings panel.
+// button (the badge).
 async function updateMsgBadge() {
   const badge = $("msgBadge");
   if (!state.user) { badge.hidden = true; state.unreadDmCount = 0; return; }
