@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=56.2">
+<link rel="stylesheet" href="styles.css?v=56.3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -179,9 +179,11 @@
              card, the "প্রোফাইল এডিট করো" pill and the inbox section
              are gone from here (Riad: "প্রফাইলে অপশনে এত কিছু না
              রাখাই ভালো,, এগুলা avacs এ ছিল না"). Logout is the
-             Settings table's "Change user" row, the inbox is the
-             Settings table's "Private Chat" row, and the admin shield
-             / announce live in the Purse panel (v45). -->
+             Settings table's "Change user" row, and the admin shield
+             / announce live in the Purse panel (v45). The inbox used
+             to be the Settings table's "Private Chat" row (v56.3
+             removed it per Riad — DMs stay reachable via Community
+             → Incoming/Outgoing messages and the Chat menu). -->
         <!-- v38: AVACS own-profile table — lavender "Profile" header
              (pencil SVG + X), two-column rows (grey label / pale-yellow
              value). Each row opens its editor; no bottom "Change" pill
@@ -266,8 +268,8 @@
              pale-yellow value, selected row blue), lavender "Settings"
              header + X, bottom "Change" + "Main menu" pills. Rows in
              AVACS order: Change user, Accept Private Messages, Color in
-             chat — then our Private Chat inbox row (kept so DMs stay
-             reachable; it is NOT an AVACS option). The other AVACS rows
+             chat. (v45 also had our Private Chat inbox row here — NOT
+             an AVACS option; v56.3 removed it per Riad.) The other AVACS rows
              (Chat background, Photo size/format, Voice message, Visible
              languages, Geolocation) are NOT built (Riad: not needed).
              The v44 menu + Account / My Profile / Change Password
@@ -995,6 +997,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=56.2"></script>
+<script type="module" src="app.js?v=56.3"></script>
 </body>
 </html>
