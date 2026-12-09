@@ -2416,7 +2416,7 @@ function renderWhoInRoom() {
     const symClass = u.gender === "male" ? "male" : u.gender === "female" ? "female" : "";
     const loc = [u.country ? String(u.country).toUpperCase() : "", u.city || ""].filter(Boolean).join(", ");
     return `<li class="who-row ${u.uid === state.whoSel ? "selected" : ""}" data-uid="${u.uid}">`
-      + `<span class="who-name"><span class="who-gender ${symClass}">${sym}</span>${esc(u.nickname)}</span>`
+      + `<span class="who-name"><span class="who-gender ${symClass}">${sym}</span><span class="who-nick">${esc(u.nickname)}</span></span>`
       + `<span class="who-loc">${esc(loc)}</span></li>`;
   }).join("") || `<li class="who-empty">No one is in this room.</li>`;
   list.querySelectorAll("li.who-row").forEach(el => el.addEventListener("click", () => {
