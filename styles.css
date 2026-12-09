@@ -1090,10 +1090,11 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .search-results-list .sr-age, .search-results-list .sr-city { font-size: 13px; color: #555; }
 #searchResultsModal { max-width: 430px; }
 /* Search profile popup — menu rows; action rows are tappable
-   (selected = blue), label rows are plain grey text. */
+   (selected = blue). v55.2: AVACS bold font, hand-drawn icons
+   (AVACS size, 18px), and thin gold dividers between item groups. */
 .search-profile-menu { list-style: none; }
 .search-profile-menu li {
-  padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 15px; font-weight: 600; color: #222;
+  padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 16px; font-weight: 700; color: #222;
 }
 .search-profile-menu li:last-child { border-bottom: none; }
 .search-profile-menu li.action { cursor: pointer; }
@@ -1101,7 +1102,17 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .search-profile-menu li.action.selected {
   background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-radius: 8px;
 }
-.search-profile-menu li.label { color: #777; font-weight: 500; cursor: default; }
+.search-profile-menu li.action .cm-icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
+.search-profile-menu li.group-end { border-bottom: 1.5px solid #d8a24a; }
+/* v55.2: AVACS Rating dialog table — grey label / pale-yellow
+   value, same two-column look as the search form rows. */
+.rating-table { display: flex; flex-direction: column; gap: 4px; }
+.rt-row {
+  display: grid; grid-template-columns: 54% 46%;
+  border: 1px solid #d5d5d5; border-radius: 8px; overflow: hidden;
+}
+.rt-label { background: #e9e9e9; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #333; }
+.rt-value { background: #fffde7; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #222; text-align: center; }
 /* Option-list dialog (black card): white option buttons. */
 .option-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
 .option-list button {
