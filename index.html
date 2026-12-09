@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=55">
+<link rel="stylesheet" href="styles.css?v=55.2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -393,9 +393,9 @@
        SEARCH_PROFILE_ACTIONS): Private message, Private messages
        history, Information, Rating, Status, Set "Read only",
        Add to Contacts book, About room, Turn on/off Antiflood,
-       Who have access, Transfer from purse, Invite to room,
-       Add/remove ignore. Direct-tap opens an item; Choose and Apply
-       both run the selected item; "Who in room" opens the room's
+       Who have access, Invite to room, Add/remove ignore.
+       (v55.2: Transfer from purse removed — Riad says LATER. Choose button removed — AVACS has only Apply + Who in room.) Direct-tap opens an item; Apply
+       runs the selected item; "Who in room" opens the room's
        online list. The user's name is shown under the title. -->
   <div id="searchProfileModal" class="modal lav-modal" hidden>
     <button class="modal-close" data-close>✕</button>
@@ -403,7 +403,6 @@
     <div id="searchProfileTitle" class="chat-menu-user"></div>
     <ul id="searchProfileMenu" class="search-profile-menu"></ul>
     <div class="modal-actions hang-actions">
-      <button id="searchProfileChooseBtn" class="pill-btn">Choose</button>
       <button id="searchProfileApplyBtn" class="pill-btn">Apply</button>
       <button id="searchProfileWhoBtn" class="pill-btn">Who in room</button>
     </div>
@@ -441,6 +440,7 @@
     <button class="modal-close" data-close>✕</button>
     <h3 id="infoModalTitle">ℹ️ Information</h3>
     <p id="infoModalText"></p>
+    <div id="infoModalBody" hidden></div>
     <div class="modal-actions">
       <button id="infoModalPrimary" class="pill-btn" hidden>Apply</button>
       <button id="infoModalClose" class="pill-btn">Close</button>
@@ -963,6 +963,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=55"></script>
+<script type="module" src="app.js?v=55.2"></script>
 </body>
 </html>
