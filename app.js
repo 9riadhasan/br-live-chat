@@ -1863,10 +1863,36 @@ function roomOccupantCount(roomId) { const o = roomOccupants(roomId); return o.m
    on the room doc (`messageCount`, incremented once per sent
    message — best-effort, atomic `increment(1)`); a user's rating
    is room messages + private messages (`messageCount` + `pmCount`
-   on the users doc). Rank NAMES come later — numeric values only.
+   on the users doc). Rank names added in v57 (Riad's ladder,
+   2026-12-09) — see RATING_RANKS below.
    ============================================================ */
 /* A user's rating: room messages sent + private messages sent. */
 function userRatingOf(u) { return (u && (Number(u.messageCount) || 0)) + (u && (Number(u.pmCount) || 0)); }
+/* v57 — Rating rank names (Riad 2026-12-09): the ladder he gave:
+   0-499 Novice, 500-1999 Amateur, 2000-4999 Company keeper,
+   5000-24999 Hunter, 25000-99999 Veteran, 100000-199999 Elder,
+   200000-299999 Long Liver, 300000+ Neo. Matches the two AVACS
+   data points seen earlier: Novice at 117, Veteran at 53773. */
+const RATING_RANKS = [
+  { min: 0, name: "Novice" },
+  { min: 500, name: "Amateur" },
+  { min: 2000, name: "Company keeper" },
+  { min: 5000, name: "Hunter" },
+  { min: 25000, name: "Veteran" },
+  { min: 100000, name: "Elder" },
+  { min: 200000, name: "Long Liver" },
+  { min: 300000, name: "Neo" }
+];
+function rankNameOf(rating) {
+  let name = "Novice";
+  for (const r of RATING_RANKS) if (rating >= r.min) name = r.name;
+  return name;
+}
+/* "Novice [117]" — the rank name + count form AVACS shows. */
+function ratingLabelOf(u) {
+  const n = userRatingOf(u);
+  return `${rankNameOf(n)} [${n}]`;
+}
 /* A room's rating: total room messages / 1000, 3 decimals. */
 function roomRatingOf(room) { return (Number(room && room.messageCount) || 0) / 1000; }
 function fmtRoomRating(room) { return roomRatingOf(room).toFixed(3); }
@@ -2452,6 +2478,8 @@ $("roomWhoReadonlyBtn").addEventListener("click", async () => {
    Country/region, City (profile, or "unknown"), In chat since
    (registration date), Last visit (last online date), Now in room
    (public room = room name; private room = "[hidden]").
+   v57 adds a 10th row, Rating (rank name + count) — AVACS shows
+   it in the user info (video 5: "Rating - Novice [0]").
    NOT included: Record type / Family status / Friends count /
    Brothers-sisters — Riad did not list them and our app does not
    collect that data; do not invent it. Replaces the simple profile
@@ -2472,7 +2500,10 @@ function openAboutUser(u) {
     ["City", city],
     ["In chat since", isoDate(u.createdAt) || "—"],
     ["Last visit", isoDate(u.lastSeen) || "—"],
-    ["Now in room", nowInRoomValue(u)]
+    ["Now in room", nowInRoomValue(u)],
+    // v57: Rating row with rank name + count ("Novice [117]") —
+    // AVACS shows it in the user info (video 5: "Rating - Novice [0]").
+    ["Rating", ratingLabelOf(u)]
   ];
   $("aboutUserTable").innerHTML = rows.map(([label, value]) =>
     `<div class="rt-row"><span class="rt-label">${label}</span><span class="rt-value">${esc(String(value))}</span></div>`).join("");
@@ -2665,7 +2696,7 @@ function openContactsBook() {
 $("contactsInfoBtn").addEventListener("click", () => {
   const u = state.contactSel && state.usersById[state.contactSel];
   if (!u) return toast("Choose a contact first.");
-  openAboutUser(u); // v56.2 (Riad 2026-12-09): Info → the full About user dialog (9 fields), like Who in room — AVACS shows the same full info from the Contacts book, not the small profile popup
+  openAboutUser(u); // v56.2 (Riad 2026-12-09): Info → the full About user dialog (10 fields since v57), like Who in room — AVACS shows the same full info from the Contacts book, not the small profile popup
 });
 
 /* ---------- Ignore-list (one-sided) ---------- */
@@ -3417,8 +3448,8 @@ $("searchResultsInfoBtn").addEventListener("click", () => {
    dialog itself stays for later).
    NOT built (not needed): Link to chat, Message to chat.
    "Information" opens the simple profile popup (its full content
-   comes later); Rating shows the plain "Rating" label (the number
-   lives inside the Rating dialog, rank names later). Room items
+   comes later); Rating shows rank name + count in the menu
+   (v57: "Rating - Novice [117]"). Room items
    (Set "Read only", About room, Turn on/off Antiflood, Who have
    access) belong to the room the menu was opened from — the
    current room. Direct-tap (v53) runs an item at once; Choose and
@@ -3462,8 +3493,10 @@ function chatMenuActions(u) {
 function searchProfileActionLabel(a, u) {
   if (a.id === "contacts") return isMyContact(u.uid) ? "Remove from Contacts book" : "Add to Contacts book";
   if (a.id === "ignore") return isMyIgnored(u.uid) ? "Remove from ignore-list" : "Add to ignore-list";
-  // v55.2: Rating shows just "Rating" in the menu (AVACS) — the
-  // number lives inside the Rating dialog, not in the menu item.
+  // v57: Rating shows rank name + count in the menu, like AVACS
+  // ("Rating - Novice [117]"); v55.2 had the plain "Rating" label
+  // while rank names were still deferred.
+  if (a.id === "rating") return `Rating - ${ratingLabelOf(u)}`;
   if (a.id === "antiflood") {
     const room = chatMenuRoom();
     return antifloodActive(room) ? "Turn off Antiflood" : "Turn on Antiflood";
@@ -3548,17 +3581,17 @@ async function runSearchProfileAction(action, u) {
     if (requireLogin()) return;
     openDm(u);
   } else if (action === "info") {
-    openAboutUser(u); // v56: the full About user dialog (9 fields), AVACS-style — replaces the simple profile popup
+    openAboutUser(u); // v56: the full About user dialog (10 fields since v57), AVACS-style — replaces the simple profile popup
   } else if (action === "rating") {
-    // v55.2: AVACS Rating dialog — a proper two-column table
-    // (Messages / Private messages / Rating), number only for now
-    // (rank names are deferred — do NOT invent one), OK button.
+    // v57: AVACS Rating dialog — a proper two-column table
+    // (Messages / Private messages / Rating) with rank name +
+    // count ("Rating Novice [117]"), OK button.
     openInfoModal({
       title: "Rating",
       bodyHtml: `<div class="rating-table">`
         + `<div class="rt-row"><span class="rt-label">Messages</span><span class="rt-value">${Number(u.messageCount) || 0}</span></div>`
         + `<div class="rt-row"><span class="rt-label">Private messages</span><span class="rt-value">${Number(u.pmCount) || 0}</span></div>`
-        + `<div class="rt-row"><span class="rt-label">Rating</span><span class="rt-value">${userRatingOf(u)}</span></div>`
+        + `<div class="rt-row"><span class="rt-label">Rating</span><span class="rt-value">${ratingLabelOf(u)}</span></div>`
         + `</div>`,
       closeLabel: "OK"
     });
