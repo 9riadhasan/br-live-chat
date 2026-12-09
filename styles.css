@@ -1113,6 +1113,34 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .rt-label { background: #e9e9e9; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #333; }
 .rt-value { background: #fffde7; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #222; text-align: center; }
+/* v56 — AVACS "Users in room" rows (video 13): gender icon + name
+   on the left, Country + City on the right; the selected row is
+   the purple/blue gradient with white text. */
+.who-list { list-style: none; }
+.who-row {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px;
+  padding: 10px 12px; border-bottom: 1px solid #d5d5d5; cursor: pointer;
+  font-size: 16px; font-weight: 700; color: #222;
+}
+.who-row:last-child { border-bottom: none; }
+.who-row.selected { background: linear-gradient(#7d8df0, #5b6ee0); color: #fff; }
+.who-row.selected .who-name, .who-row.selected .who-loc, .who-row.selected .who-gender { color: #fff; }
+.who-name { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who-gender { font-size: 20px; line-height: 1; }
+.who-gender.male { color: #2b7de9; }
+.who-gender.female { color: #e83e8c; }
+/* v56: the new dialogs' action buttons carry long AVACS labels
+   ("Set to read-only", "Add/remove ignore", "More about user") —
+   widen them past the 33% hanging-pill width so each label fits
+   on one line, like AVACS (frame_4: wide grey pills). */
+#roomWhoModal .hang-actions .pill-btn,
+#aboutUserModal .hang-actions .pill-btn,
+#personalInfoModal .hang-actions .pill-btn { width: 45%; font-size: 13px; }
+.who-loc { text-align: right; font-size: 15px; }
+.who-empty { padding: 12px; text-align: center; color: #777; font-weight: 600; }
+/* v56 — the blue "i" icon in AVACS dialog titles ("Users in
+   room", "About user"). */
+.title-i { width: 20px; height: 20px; vertical-align: -4px; margin-right: 4px; }
 /* Option-list dialog (black card): white option buttons. */
 .option-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 4px; }
 .option-list button {
