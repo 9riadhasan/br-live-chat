@@ -97,9 +97,36 @@ service cloud.firestore {
           // Seeding the six built-in rooms (owner "system").
           || (request.resource.data.ownerId == "system"
             && roomId in ["lobby", "adda", "bangladesh", "find-friends", "music", "sports"]));
-      // Only the room owner or an admin can edit/delete a room.
-      allow update, delete: if isSignedIn()
+      // Only the room owner, the room CREATOR or an admin can edit a
+      // room (v55: the creator keeps owner powers even after handing
+      // the owner role to someone else — the creator never changes).
+      // Only the owner or an admin can DELETE a room.
+      allow update: if isSignedIn()
+        && (resource.data.ownerId == request.auth.uid
+          || resource.data.get('creatorId', '') == request.auth.uid
+          || isAdmin());
+      allow delete: if isSignedIn()
         && (resource.data.ownerId == request.auth.uid || isAdmin());
+      // v55: the room CREATOR or a MODERATOR may change ONLY the
+      // read-only list, the read-only reasons, and the antiflood
+      // flag/timer (their moderation powers — set users read-only,
+      // turn antiflood on/off). They cannot change the owner, the
+      // type, the name, the moderators, or anything else.
+      allow update: if isSignedIn()
+        && (request.auth.uid == resource.data.get('creatorId', '')
+          || request.auth.uid in resource.data.get('moderators', []))
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['readOnly', 'readOnlyReasons', 'antiflood', 'antifloodUntil']);
+      // v55: anyone signed in may increment ONLY a room's
+      // messageCount by exactly 1 (the room rating = total messages
+      // / 1000; the app increments it once per sent message,
+      // best-effort). Residual risk, documented: a malicious client
+      // could inflate a room's rating by calling this repeatedly —
+      // it costs one write per +1 and only affects room ordering,
+      // never money.
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['messageCount'])
+        && request.resource.data.messageCount == resource.data.get('messageCount', 0) + 1;
     }
 
     // ---- Room messages ----
