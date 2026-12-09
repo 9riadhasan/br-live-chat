@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=54.1">
+<link rel="stylesheet" href="styles.css?v=55">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -388,12 +388,24 @@
        mapped only to what our app has (DM / DM history / Information /
        friend request / role / status / No photo / Distance unknown).
        Choose runs the selected menu action. -->
+  <!-- v55: AVACS "Chat menu" (video 12) — opens when a user's name is
+       clicked in the room. 13 items in AVACS order (see app.js
+       SEARCH_PROFILE_ACTIONS): Private message, Private messages
+       history, Information, Rating, Status, Set "Read only",
+       Add to Contacts book, About room, Turn on/off Antiflood,
+       Who have access, Transfer from purse, Invite to room,
+       Add/remove ignore. Direct-tap opens an item; Choose and Apply
+       both run the selected item; "Who in room" opens the room's
+       online list. The user's name is shown under the title. -->
   <div id="searchProfileModal" class="modal lav-modal" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3 id="searchProfileTitle"></h3>
+    <h3>Chat menu</h3>
+    <div id="searchProfileTitle" class="chat-menu-user"></div>
     <ul id="searchProfileMenu" class="search-profile-menu"></ul>
     <div class="modal-actions hang-actions">
       <button id="searchProfileChooseBtn" class="pill-btn">Choose</button>
+      <button id="searchProfileApplyBtn" class="pill-btn">Apply</button>
+      <button id="searchProfileWhoBtn" class="pill-btn">Who in room</button>
     </div>
   </div>
 
@@ -702,10 +714,11 @@
   <!-- v48: "More actions" (video 9) — option rows (selected = blue),
        v53: DIRECT-TAP (Riad 2026-12-07 ~14:31) — tapping an item
        executes it at once; "Show" runs the selected action too.
-       Only the four actions our app has: Move to this room /
-       favourites / About-Contact owner / Who in the room. Votes
-       statistics, List of moderators, Read only mode and Room bot
-       need the Rating/moderator systems — not built. -->
+       v55: the AVACS More menu (video 12) — Move to this room,
+       favourites, Who in the room, About/Contact owner, List of
+       moderators, Add moderator, In "Read only" mode, Change room
+       background, Change owner, Change type, Change language,
+       Rename room. Votes statistics and Room bot are NOT built. -->
   <div id="roomMoreModal" class="modal lav-modal" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3>More actions</h3>
@@ -732,6 +745,15 @@
     <button class="modal-close" data-close>✕</button>
     <h3>Who in the room</h3>
     <ul id="roomWhoList" class="user-list"></ul>
+  </div>
+
+  <!-- v55: generic room list modal — one list, many uses: List of
+       moderators, In "Read only" mode, Who have access. Title and
+       rows are set by JS (openRoomInfoList). -->
+  <div id="roomInfoListModal" class="modal lav-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3 id="roomInfoListTitle"></h3>
+    <ul id="roomInfoList" class="user-list"></ul>
   </div>
 
   <!-- v51: AVACS Community menu (video 10) — the Community toolbar
@@ -941,6 +963,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=54.1"></script>
+<script type="module" src="app.js?v=55"></script>
 </body>
 </html>
