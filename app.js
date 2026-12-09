@@ -631,7 +631,7 @@ async function register(nickname, password) {
       avatarUrl: "", status: "online", role: "user",
       banned: false, suspendedUntil: null,
       online: true, lastSeen: serverTimestamp(),
-      messageCount: 0, weekCount: 0, monthCount: 0,
+      messageCount: 0, weekCount: 0, monthCount: 0, pmCount: 0, // v55: pmCount feeds the user rating (room + PM messages)
       purseBalance: 0, invisibleUntil: null, pmColorUntil: null, // v54: purse starts at $0.00 (admin gives coins); no invisibility / PM colour
       createdAt: serverTimestamp()
     };
@@ -1538,7 +1538,13 @@ function renderChatLog(messages) {
   if (isInitial) {
     log.classList.remove("room-swap"); void log.offsetWidth; log.classList.add("room-swap");
   }
-  log.querySelectorAll(".sender").forEach(el => el.addEventListener("click", () => openProfile(el.dataset.uid)));
+  // v55: tapping a name in the room opens the AVACS "Chat menu"
+  // (not the small profile popup — that is the "Information" item
+  // inside the menu now).
+  log.querySelectorAll(".sender").forEach(el => el.addEventListener("click", () => {
+    const u = state.usersById[el.dataset.uid];
+    if (u) openSearchProfile(u);
+  }));
   log.scrollTop = log.scrollHeight;
 }
 
@@ -1550,6 +1556,17 @@ async function sendMessage() {
   if (!state.currentRoom) { toast("Rooms are still loading, please try again shortly."); return; }
   if (state.profile.suspendedUntil && state.profile.suspendedUntil.toDate() > new Date()) {
     return toast("Your account is temporarily suspended.");
+  }
+  // v55: READ-ONLY — a user set read-only in this room cannot post.
+  if (isReadOnly(state.currentRoom, state.user.uid)) {
+    return toast("You are in 'Read only' mode in this room.");
+  }
+  // v55: ANTIFLOOD — while it is on (60 minutes from when it was
+  // turned on), users with less than 1000 total messages cannot post
+  // in this room. There is no "Unconfirmed" status system, so every
+  // user counts as confirmed — the gate is effectively <1000 msgs.
+  if (antifloodActive(state.currentRoom) && userRatingOf(myDoc()) < 1000) {
+    return toast("Antiflood is on: you need 1000 messages to post in this room.");
   }
   // Simple anti-spam: block identical message sent twice in a row quickly.
   if (sendMessage._last === text && Date.now() - sendMessage._lastAt < 5000) return toast("Don't send the same message repeatedly.");
@@ -1571,7 +1588,22 @@ async function sendMessage() {
     await updateDoc(doc(db, "users", state.user.uid), {
       messageCount: increment(1), weekCount: increment(1), monthCount: increment(1)
     });
+    mergeOwnProfile({
+      messageCount: (myDoc().messageCount || 0) + 1,
+      weekCount: (myDoc().weekCount || 0) + 1,
+      monthCount: (myDoc().monthCount || 0) + 1
+    });
   } catch (_) { /* message counts are best-effort */ }
+  // v55: count this message toward the ROOM's total (the room rating
+  // = total messages / 1000). Atomic increment(1) — no read-then-
+  // write race. Best-effort: a failed room count never blocks the
+  // send, and the local room copy is updated so the panel/About
+  // re-sort at once.
+  try {
+    await updateDoc(doc(db, "rooms", state.currentRoomId), { messageCount: increment(1) });
+    const room = state.rooms.find(r => r.id === state.currentRoomId);
+    if (room) room.messageCount = (Number(room.messageCount) || 0) + 1;
+  } catch (_) { /* room count is best-effort */ }
   stopTyping();
   // v28: prune old messages after a successful send, fire-and-forget.
   pruneRoom(state.currentRoomId);
@@ -1748,6 +1780,7 @@ $("createRoomForm").addEventListener("submit", async (e) => {
       moderators: [], language: "English", type: locked ? "Private" : "Public",
       roomId,
       passwordHash: locked ? await sha256($("newRoomPw").value) : null,
+      messageCount: 0, // v55: total room messages — the room rating (messages / 1000)
       createdAt: serverTimestamp(), memberCount: 0
     };
     const refDoc = await addDoc(collection(db, "rooms"), room);
@@ -1807,10 +1840,72 @@ function roomOccupants(roomId) {
 }
 function roomMF(roomId) { const o = roomOccupants(roomId); return `${o.male}/${o.female}`; }
 function roomOccupantCount(roomId) { const o = roomOccupants(roomId); return o.male + o.female; }
-/* Most occupants first; ties go to the lowest Room ID (rooms without
-   a numeric ID — pre-migration — sort last). */
-function byOccupantsDesc(a, b) {
-  const d = roomOccupantCount(b.id) - roomOccupantCount(a.id);
+
+/* ============================================================
+   v55 — AVACS CHAT MENU + ABOUT ROOM + MORE ACTIONS (Riad
+   2026-12-09, video 12). Clicking a user's name in the room opens
+   the AVACS "Chat menu" (13 items, see SEARCH_PROFILE_ACTIONS);
+   About room gains a Rating row; the More menu gains the AVACS
+   moderator / read-only / owner items; rooms rank by rating.
+   Rating = total messages / 1000, 3 decimals (999 msgs = 0.999,
+   1000 = 1.0, 1010 = 1.010). A room's total message count is kept
+   on the room doc (`messageCount`, incremented once per sent
+   message — best-effort, atomic `increment(1)`); a user's rating
+   is room messages + private messages (`messageCount` + `pmCount`
+   on the users doc). Rank NAMES come later — numeric values only.
+   ============================================================ */
+/* A user's rating: room messages sent + private messages sent. */
+function userRatingOf(u) { return (u && (Number(u.messageCount) || 0)) + (u && (Number(u.pmCount) || 0)); }
+/* A room's rating: total room messages / 1000, 3 decimals. */
+function roomRatingOf(room) { return (Number(room && room.messageCount) || 0) / 1000; }
+function fmtRoomRating(room) { return roomRatingOf(room).toFixed(3); }
+/* Room manager = creator, moderator or owner (the only roles that
+   may set users read-only / turn antiflood on-off). Owner/admin =
+   the only roles that may change a room (owner, type, name,
+   language, background, moderators). */
+function isRoomManager(room, uid) {
+  if (!room || !uid) return false;
+  return room.creatorId === uid || room.ownerId === uid || (room.moderators || []).includes(uid);
+}
+function isRoomOwnerOrAdmin(room, uid) {
+  if (!room || !uid) return false;
+  // v55: the CREATOR can change the owner (and the owner, type, name,
+  // language, background, moderators) — the creator never changes,
+  // so the creator keeps owner powers even after handing the owner
+  // role to someone else. (The Firestore rules allow owner/creator/
+  // admin; this must match.)
+  return room.ownerId === uid || room.creatorId === uid || state.profile?.role === "admin";
+}
+function isReadOnly(room, uid) {
+  return !!room && !!uid && Array.isArray(room.readOnly) && room.readOnly.includes(uid);
+}
+/* Antiflood is ON while the flag is set and its 60-minute window
+   has not expired yet. */
+function antifloodActive(room) {
+  if (!room || !room.antiflood) return false;
+  const until = tsToDate(room.antifloodUntil);
+  return !!until && until.getTime() > Date.now();
+}
+/* Post a system line to a room (AVACS announcements such as
+   "Riad set d in 'Read only'. Reason: r.o"). Best-effort — a
+   failed post never blocks the action that caused it. */
+async function postRoomSystemMessage(room, text) {
+  if (!room || !text) return;
+  try {
+    await addDoc(collection(db, "messages"), {
+      roomId: room.id, type: "system", senderId: state.user.uid,
+      roomPublic: !room.locked, text, createdAt: serverTimestamp()
+    });
+  } catch (_) { /* best-effort */ }
+}
+/* v55: rooms rank by RATING (total messages / 1000), highest first;
+   ties go to the lowest Room ID (rooms without a numeric ID — pre-
+   migration — sort last). This replaces the v48 occupants ordering
+   (Riad 2026-12-09: "the room with more rating stays at the top,
+   ranked by rating"). The M/F occupant counts are still shown in
+   every row. */
+function byRatingDesc(a, b) {
+  const d = roomRatingOf(b) - roomRatingOf(a);
   if (d) return d;
   return (a.roomId ?? Infinity) - (b.roomId ?? Infinity);
 }
@@ -1882,7 +1977,7 @@ function renderRoomsPanel() {
   const body = $("roomsPanelBody");
   if (!body) return;
   const visible = visibleRooms();
-  const top = [...visible].sort(byOccupantsDesc).slice(0, 3);
+  const top = [...visible].sort(byRatingDesc).slice(0, 3);
   // v49: "Enter" enters the selected room — default to the top room so
   // it always works (AVACS's main panel has only Enter). A stale
   // selection (room deleted / hidden for guests) resets the same way;
@@ -1892,7 +1987,7 @@ function renderRoomsPanel() {
   if (sig === roomsPanelSig) return; // unchanged — keep the panel's scroll + selection
   roomsPanelSig = sig;
   const favs = visibleRooms().filter(r => isFavRoom(r.id));
-  const privates = visibleRooms().filter(r => r.locked).sort(byOccupantsDesc).slice(0, 7);
+  const privates = visibleRooms().filter(r => r.locked).sort(byRatingDesc).slice(0, 7);
   // v49 text design: tan dividers between the sections, exactly where
   // AVACS has them (after the top 3, after the Favourites group,
   // after the Private head, after the private top 7).
@@ -1937,8 +2032,8 @@ function openRoomList(kind) {
   if (kind === "owner") { rooms = visibleRooms().filter(r => r.ownerId === me); title = "Where I am owner"; }
   else if (kind === "moderator") { rooms = visibleRooms().filter(r => (r.moderators || []).includes(me)); title = "Where I am moderator"; }
   else if (kind === "created") { rooms = visibleRooms().filter(r => r.creatorId === me); title = "Which I created"; }
-  else if (kind === "public") { rooms = visibleRooms().filter(r => !r.locked).sort(byOccupantsDesc); title = "Public rooms"; }
-  else if (kind === "private") { rooms = visibleRooms().filter(r => r.locked).sort(byOccupantsDesc); title = "Private rooms"; }
+  else if (kind === "public") { rooms = visibleRooms().filter(r => !r.locked).sort(byRatingDesc); title = "Public rooms"; }
+  else if (kind === "private") { rooms = visibleRooms().filter(r => r.locked).sort(byRatingDesc); title = "Private rooms"; }
   state.roomList = { kind, title, rooms, page: 0 };
   renderRoomListModal();
   openModal("roomListModal");
@@ -1973,16 +2068,22 @@ async function openAboutRoom(room, opts = {}) {
   const owner = state.usersById[room.ownerId];
   const creator = state.usersById[room.creatorId || room.ownerId];
   const occ = roomOccupants(room.id);
+  // v55: Rating = total room messages / 1000 (3 decimals). The
+  // stored messageCount is the total; the count query below covers
+  // rooms created before v55 (no stored count yet) — the larger of
+  // the two wins.
+  const storedCount = typeof room.messageCount === "number" ? room.messageCount : null;
   const rows = [
     ["Name", esc(roomDisplayName(room))],
     ["Room ID", room.roomId != null ? String(room.roomId) : "—"],
     ["Type", roomTypeLabel(room)],
+    ["Rating", storedCount != null ? fmtRoomRating(room) : "…"],
     ["Male/Female now", `${occ.male}/${occ.female}`],
     ["Language", esc(room.language || "English")],
     ["Creator", esc(creator?.nickname || "—")],
     ["Owner", esc(owner?.nickname || "—")],
     ["Date of creation", fmtDate(room.createdAt) || "—"],
-    ["Messages", "…"]
+    ["Messages", storedCount != null ? String(storedCount) : "…"]
   ];
   $("roomAboutTable").innerHTML = rows.map(([label, value]) => `
     <div class="profile-row static"><span class="sf-label">${esc(label)}</span><span class="sf-value">${value}</span></div>`).join("");
@@ -1991,14 +2092,17 @@ async function openAboutRoom(room, opts = {}) {
   try {
     const snap = await getCountFromServer(query(collection(db, "messages"), where("roomId", "==", room.id)));
     if (state.aboutRoomId !== room.id) return; // another room's About opened meanwhile
+    const total = Math.max(snap.data().count, storedCount != null ? storedCount : 0);
     const valueEls = $("roomAboutTable").querySelectorAll(".sf-value");
-    const last = valueEls[valueEls.length - 1];
-    if (last) last.textContent = String(snap.data().count);
+    // Rows are in order: Name, Room ID, Type, Rating, M/F, Language,
+    // Creator, Owner, Date, Messages — Rating is index 3, Messages 9.
+    if (valueEls[3]) valueEls[3].textContent = (total / 1000).toFixed(3);
+    if (valueEls[9]) valueEls[9].textContent = String(total);
   } catch (_) {
     if (state.aboutRoomId !== room.id) return;
     const valueEls = $("roomAboutTable").querySelectorAll(".sf-value");
-    const last = valueEls[valueEls.length - 1];
-    if (last) last.textContent = "—";
+    if (valueEls[3]) valueEls[3].textContent = storedCount != null ? fmtRoomRating(room) : "—";
+    if (valueEls[9]) valueEls[9].textContent = storedCount != null ? String(storedCount) : "—";
   }
 }
 $("roomAboutMoreBtn").addEventListener("click", () => {
@@ -2013,14 +2117,42 @@ function openMoreActions(room, opts = {}) {
   renderMoreActions(room);
   openModal("roomMoreModal", opts);
 }
-function renderMoreActions(room) {
+/* v55: the AVACS More menu (video 12). Move + favourites stay at
+   the top (our navigation); then the AVACS items in order: Who in
+   the room, About/Contact owner, List of moderators, Add moderator,
+   In "Read only" mode, Change room background, Change owner,
+   Change type, Change language, Rename room. Owner/admin-only
+   items (Add moderator, Change owner, Change type, Change
+   language, Rename room) are hidden from everyone else; Change
+   room background is owner-only (v54 rule). Votes statistics is
+   LATER (omitted); Room bot is not built. */
+function moreActions(room) {
   const fav = isFavRoom(room.id);
-  const actions = [
+  const ownerOrAdmin = state.user ? isRoomOwnerOrAdmin(room, state.user.uid) : false;
+  const ownerOnly = state.user ? room.ownerId === state.user.uid : false;
+  const all = [
     { id: "move", label: "Move to this room" },
     { id: "fav", label: fav ? "Remove from favourites" : "Add to favourites rooms list" },
+    { id: "who", label: "Who in the room" },
     { id: "owner", label: "About/Contact owner" },
-    { id: "who", label: "Who in the room" }
+    { id: "mods", label: "List of moderators" },
+    { id: "addmod", label: "Add moderator", owner: true },
+    { id: "readonly", label: "In \"Read only\" mode" },
+    { id: "roombg", label: "Change room background", ownerOnly: true },
+    { id: "changeowner", label: "Change owner", owner: true },
+    { id: "changetype", label: "Change type", owner: true },
+    { id: "changelang", label: "Change language", owner: true },
+    { id: "renameroom", label: "Rename room", owner: true }
   ];
+  return all.filter(a => {
+    if (a.ownerOnly) return ownerOnly;
+    if (a.owner) return ownerOrAdmin;
+    return true;
+  });
+}
+function renderMoreActions(room) {
+  const actions = moreActions(room);
+  if (!actions.some(a => a.id === state.roomMore.action)) state.roomMore.action = "move";
   $("roomMoreOptions").innerHTML = actions.map(a => `
     <button type="button" class="search-opt ${state.roomMore.action === a.id ? "selected" : ""}" data-act="${a.id}">${esc(a.label)}</button>`).join("");
   $("roomMoreOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", async () => {
@@ -2049,6 +2181,174 @@ async function runMoreAction(room, action) {
     closeModals(); openProfile(room.ownerId);
   }
   else if (action === "who") { openWhoInRoom(room); }
+  else if (action === "mods") { openModeratorList(room); }
+  else if (action === "addmod") { await runAddModerator(room); }
+  else if (action === "readonly") { openReadOnlyList(room); }
+  else if (action === "roombg") { openPurseRoomBgInfo(room); } // v54 flow (owner only)
+  else if (action === "changeowner") { await runChangeOwner(room); }
+  else if (action === "changetype") { await runChangeType(room); }
+  else if (action === "changelang") { await runChangeLanguage(room); }
+  else if (action === "renameroom") { await runRenameRoom(room); }
+}
+
+/* ---------- v55: More menu — moderators / read-only / owner ---------- */
+function openModeratorList(room) {
+  const mods = (room.moderators || []).map(uid => state.usersById[uid]).filter(Boolean);
+  const rows = mods.map(u => `<li>${avatarSvg(u)}${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span><span class="uinfo">Moderator</span></li>`).join("")
+    || `<li>There are no additional moderators for room '${esc(roomDisplayName(room))}'.</li>`;
+  openRoomInfoList(`List of moderators - ${roomDisplayName(room)}`, rows);
+}
+async function runAddModerator(room) {
+  if (!state.user) return requireLogin();
+  if (!isRoomOwnerOrAdmin(room, state.user.uid)) return toast("Only the room owner can add a moderator.");
+  // Candidates: users currently online in this room, excluding the
+  // owner, the creator and the existing moderators.
+  const cands = roomOccupants(room.id).users.filter(u =>
+    u.uid !== room.ownerId && u.uid !== room.creatorId && !(room.moderators || []).includes(u.uid));
+  if (!cands.length) {
+    openInfoModal({ title: "Add moderator", text: "No one present in this room.", closeLabel: "Close" });
+    return;
+  }
+  openOptionDialog({
+    title: "Add moderator",
+    options: cands.map(u => ({ value: u.uid, label: u.nickname })),
+    onPick: async (uid) => {
+      closeTopModal();
+      const u = state.usersById[uid];
+      if (!u) return;
+      try {
+        await updateDoc(doc(db, "rooms", room.id), { moderators: arrayUnion(uid) });
+        if (!room.moderators) room.moderators = [];
+        if (!room.moderators.includes(uid)) room.moderators.push(uid);
+        toast(`${u.nickname} is now a moderator.`);
+      } catch (err) {
+        toast("Could not be saved: " + friendlyAuthError(err));
+      }
+    }
+  });
+}
+function openReadOnlyList(room) {
+  const ids = room.readOnly || [];
+  const rows = ids.map(uid => {
+    const u = state.usersById[uid];
+    const reason = (room.readOnlyReasons || {})[uid];
+    const name = u ? esc(u.nickname) : esc(uid);
+    return `<li>${u ? `${avatarSvg(u)}${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${name}</span>` : `<span class="uname">${name}</span>`}<span class="uinfo">${reason ? `Reason: ${esc(reason)}` : "Read only"}</span></li>`;
+  }).join("") || `<li>There are no users in "Read only" mode for room "${esc(roomDisplayName(room))}".</li>`;
+  openRoomInfoList(`In "Read only" mode - ${roomDisplayName(room)}`, rows);
+}
+/* Change owner: the owner picks a new owner by nickname or User ID.
+   The creator NEVER changes (creatorId is left alone). AVACS posts
+   "Riad Changed room owner to 'Riad'". */
+async function runChangeOwner(room) {
+  if (!state.user) return requireLogin();
+  if (!isRoomOwnerOrAdmin(room, state.user.uid)) return toast("Only the room owner can change the owner.");
+  openFieldDialog({
+    title: "Enter new owner (nickname or User ID)", type: "text", value: "", maxLength: 20,
+    okLabel: "Next", cancelLabel: "Cancel",
+    onOk: (v) => {
+      const key = (v || "").trim();
+      if (!key) { toast("Enter a nickname or User ID."); return; }
+      const n = parseInt(key, 10);
+      const u = !isNaN(n) && String(n) === key
+        ? findUserById(n)
+        : Object.values(state.usersById).find(x => x.nickname && x.nickname.toLowerCase() === key.toLowerCase());
+      if (!u) { toast("User not found."); return; }
+      if (u.uid === room.ownerId) { toast(`${u.nickname} is already the owner.`); return; }
+      closeTopModal();
+      openInfoModal({
+        title: "Change owner",
+        text: `Set ${u.nickname} (ID ${u.brId}) as new owner of room '${roomDisplayName(room)}'?`,
+        primaryLabel: "Yes",
+        onPrimary: async () => {
+          try {
+            await updateDoc(doc(db, "rooms", room.id), { ownerId: u.uid });
+            room.ownerId = u.uid;
+            await postRoomSystemMessage(room, `${myDoc().nickname} Changed room owner to '${u.nickname}'`);
+            toast(`${u.nickname} is now the owner.`);
+          } catch (err) {
+            toast("Could not be saved: " + friendlyAuthError(err));
+          }
+        },
+        closeLabel: "No"
+      });
+    }
+  });
+}
+/* Change type: Private <-> Common/Public, $2.00 from the purse
+   (AVACS "Changing room type" dialog). The room's `locked` and
+   `type` fields change together. A system line notifies the room. */
+async function runChangeType(room) {
+  if (!state.user) return requireLogin();
+  if (!isRoomOwnerOrAdmin(room, state.user.uid)) return toast("Only the room owner can change the type.");
+  const toPrivate = !room.locked;
+  const target = toPrivate ? "Private" : "Common";
+  openInfoModal({
+    title: "Changing room type",
+    text: `You can change room "${roomDisplayName(room)}" type. All users who currently in room will receive notification about this. Price is $2.00`,
+    primaryLabel: `Change to ${target}`,
+    onPrimary: async () => {
+      const ok = await buyPurseService(2.00, {}, async (tx) => {
+        tx.update(doc(db, "rooms", room.id), { locked: toPrivate, type: toPrivate ? "Private" : "Public" });
+      }, "changetype", `Change room type to ${target}`);
+      if (!ok) return;
+      room.locked = toPrivate; room.type = toPrivate ? "Private" : "Public";
+      await postRoomSystemMessage(room, `${myDoc().nickname} changed room type to ${target}.`);
+      renderRoomsPanel();
+      toast(`Room type changed to ${target}.`);
+    },
+    closeLabel: "Cancel"
+  });
+}
+/* Change language: only English for now (the only option shown). */
+async function runChangeLanguage(room) {
+  if (!state.user) return requireLogin();
+  if (!isRoomOwnerOrAdmin(room, state.user.uid)) return toast("Only the room owner can change the language.");
+  openOptionDialog({
+    title: "Change language",
+    options: [{ value: "English", label: "English" }],
+    onPick: async (v) => {
+      closeTopModal();
+      try {
+        await updateDoc(doc(db, "rooms", room.id), { language: v });
+        room.language = v;
+        toast(`Language set to ${v}.`);
+      } catch (err) {
+        toast("Could not be saved: " + friendlyAuthError(err));
+      }
+    }
+  });
+}
+/* Rename room: $1.00 from the purse (AVACS "Rename room" dialog).
+   The room's `name` and `nameBn` change together. */
+async function runRenameRoom(room) {
+  if (!state.user) return requireLogin();
+  if (!isRoomOwnerOrAdmin(room, state.user.uid)) return toast("Only the room owner can rename the room.");
+  openInfoModal({
+    title: "Rename room",
+    text: "Room renaming cost is $1.00.",
+    primaryLabel: "From purse",
+    onPrimary: () => {
+      openFieldDialog({
+        title: "Enter new name", type: "text", value: roomDisplayName(room), maxLength: 30,
+        okLabel: "Rename", cancelLabel: "Cancel",
+        onOk: async (v) => {
+          const name = (v || "").trim();
+          if (!name) { toast("Enter a room name."); return; }
+          if (name === roomDisplayName(room)) { toast("That is already the room name."); return; }
+          closeTopModal();
+          const ok = await buyPurseService(1.00, {}, async (tx) => {
+            tx.update(doc(db, "rooms", room.id), { name, nameBn: name });
+          }, "rename", "Rename room");
+          if (!ok) return;
+          room.name = name; room.nameBn = name;
+          renderRoomsPanel();
+          toast(`Room renamed to '${name}'.`);
+        }
+      });
+    },
+    closeLabel: "Cancel"
+  });
 }
 async function toggleFavRoom(room) {
   if (requireLogin()) return;
@@ -2962,33 +3262,63 @@ $("searchResultsInfoBtn").addEventListener("click", () => {
   openSearchProfile(u);
 });
 
-/* ---------- Search profile popup ----------
-   AVACS menu mapped ONLY to what our app has — Private message,
-   Private messages history, Information, Status, the role row
-   (admin-family only), No photo, Distance is unknown. OMITTED (no
-   such systems): Photoalbums, Rating, Send ..., Transfer from purse,
-   Make gift, Invite to 'd/9', Add/remove ignore. OMITTED in v50
-   (Riad — friend requests can no longer be sent): Add to Contacts
-   book. "Choose" runs the selected action. */
-/* v51: the user popup (AVACS video 10) — the menu for ANY user.
-   AVACS order where applicable: Private message, Private messages
-   history, Information, Add/Remove Contacts book, Invite to room,
-   Add/remove ignore. NOT built (no such systems): View photo,
-   Photoalbums, Send (files), Transfer from purse, Make gift,
-   Distance. The v50-removed "Send friend request" stays removed —
-   contacts are one-sided saves, NOT friend requests. */
+/* ---------- Chat menu (user popup) ----------
+   v55: the AVACS "Chat menu" (video 12) — opens when a user's name
+   is tapped in the room (the chat-log name click routes here now)
+   and from Search / contacts / Who in the room, which share this
+   menu. 13 items in AVACS order. NOT built (Riad — added LATER):
+   View photo, Photoalbums, Send (files), Distance, Make gift.
+   NOT built (not needed): Link to chat, Message to chat.
+   "Information" opens the simple profile popup (its full content
+   comes later); Rating shows the numeric value only (rank names
+   later). Room items (Set "Read only", About room, Turn on/off
+   Antiflood, Who have access) belong to the room the menu was
+   opened from — the current room. Direct-tap (v53) runs an item
+   at once; Choose and Apply both run the selected item; "Who in
+   room" opens the room's online list. */
 const SEARCH_PROFILE_ACTIONS = [
   { id: "dm", label: "Private message" },
   { id: "history", label: "Private messages history" },
   { id: "info", label: "Information" },
+  { id: "rating", label: "Rating" },
+  { id: "status", label: "Status" },
+  { id: "readonly", label: "Set \"Read only\"" },
   { id: "contacts", label: "Add to Contacts book" },
-  { id: "invite", label: "Invite to room" },
+  { id: "aboutroom", label: "About room" },
+  { id: "antiflood", label: "Turn on/off Antiflood" },
+  { id: "whoaccess", label: "Who have access" },
   { id: "transfer", label: "Transfer from purse" }, // v54: send coins from my purse
+  { id: "invite", label: "Invite to room" },
   { id: "ignore", label: "Add to ignore-list" }
 ];
+/* The room this Chat menu belongs to — the room the user was in
+   when the name was tapped (the current room). Room items are
+   hidden without it. */
+function chatMenuRoom() { return state.currentRoom || null; }
+/* Which of the 13 items to show for this target user: room items
+   need a room; Set "Read only" and Turn on/off Antiflood need the
+   viewer to be the room creator, a moderator or the owner; Who
+   have access is for private rooms only. */
+function chatMenuActions(u) {
+  const room = chatMenuRoom();
+  const me = state.user ? state.user.uid : null;
+  const manager = room && me ? isRoomManager(room, me) : false;
+  return SEARCH_PROFILE_ACTIONS.filter(a => {
+    if (a.id === "readonly") return !!manager && !!room;
+    if (a.id === "aboutroom") return !!room;
+    if (a.id === "antiflood") return !!manager && !!room;
+    if (a.id === "whoaccess") return !!room && !!room.locked;
+    return true;
+  });
+}
 function searchProfileActionLabel(a, u) {
   if (a.id === "contacts") return isMyContact(u.uid) ? "Remove from Contacts book" : "Add to Contacts book";
   if (a.id === "ignore") return isMyIgnored(u.uid) ? "Remove from ignore-list" : "Add to ignore-list";
+  if (a.id === "rating") return `Rating [${userRatingOf(u)}]`;
+  if (a.id === "antiflood") {
+    const room = chatMenuRoom();
+    return antifloodActive(room) ? "Turn off Antiflood" : "Turn on Antiflood";
+  }
   return a.label;
 }
 function openSearchProfile(u) {
@@ -3001,36 +3331,82 @@ function openSearchProfile(u) {
   openModal("searchProfileModal", { stack: true });
 }
 function renderSearchProfileMenu(p) {
+  const actions = chatMenuActions(p);
+  // The selected action may have been hidden by gating (e.g. the
+  // room changed) — fall back to the first visible action.
+  if (!actions.some(a => a.id === searchState.profileAction)) {
+    searchState.profileAction = actions.length ? actions[0].id : "dm";
+  }
   const labels = [
     "No photo",
-    `Status - ${isOnline(p) ? "online" : "offline"}`,
     ...(hasCrown(p) ? [`${esc(p.nickname)} - ${roleLabel(p.role)}`] : []),
     "Distance is unknown"
   ];
   $("searchProfileMenu").innerHTML =
-    SEARCH_PROFILE_ACTIONS.map(a => `
+    actions.map(a => `
       <li class="action ${searchState.profileAction === a.id ? "selected" : ""}" data-action="${a.id}">${searchProfileActionLabel(a, p)}</li>`).join("")
     + labels.map(l => `<li class="label">${l}</li>`).join("");
-  $("searchProfileMenu").querySelectorAll("li.action").forEach(el => el.addEventListener("click", () => {
-    searchState.profileAction = el.dataset.action;
+  $("searchProfileMenu").querySelectorAll("li.action").forEach(el => el.addEventListener("click", async () => {
+    // v55: DIRECT-TAP (v53 style) — tapping an item runs it at once;
+    // the selection is still recorded so Choose/Apply run the same
+    // item if the user prefers the pills. Capture the action first:
+    // the re-render below replaces the menu's children.
+    const act = el.dataset.action;
+    searchState.profileAction = act;
     renderSearchProfileMenu(p);
+    await runSearchProfileAction(act, p);
   }));
 }
-$("searchProfileChooseBtn").addEventListener("click", () => {
+function runChatMenuSelected() {
   const u = state.usersById[searchState.profileUid];
   if (!u) return closeModals();
   runSearchProfileAction(searchState.profileAction, u);
+}
+$("searchProfileChooseBtn").addEventListener("click", runChatMenuSelected);
+$("searchProfileApplyBtn").addEventListener("click", runChatMenuSelected);
+$("searchProfileWhoBtn").addEventListener("click", () => {
+  const room = chatMenuRoom();
+  if (!room) return toast("Join a room first.");
+  openWhoInRoom(room);
 });
 async function runSearchProfileAction(action, u) {
+  const room = chatMenuRoom();
   if (action === "dm" || action === "history") {
     closeModals();
     if (requireLogin()) return;
     openDm(u);
   } else if (action === "info") {
-    openProfile(u); // openModal (non-stack) closes the search modals
+    openProfile(u.uid); // v55: the simple info popup (full Information content comes later)
+  } else if (action === "rating") {
+    openInfoModal({
+      title: `Rating - ${u.nickname}`,
+      text: `Messages: ${Number(u.messageCount) || 0} • Private messages: ${Number(u.pmCount) || 0} • Rating: ${userRatingOf(u)}`,
+      closeLabel: "Close"
+    });
+  } else if (action === "status") {
+    openInfoModal({
+      title: "User's status",
+      text: `User ${u.nickname} is ${isOnline(u) ? "online" : "offline"}.`,
+      closeLabel: "Close"
+    });
+  } else if (action === "readonly") {
+    if (requireLogin()) return;
+    if (!room) return toast("Join a room first.");
+    await runSetReadOnly(room, u);
   } else if (action === "contacts") {
     if (requireLogin()) return;
     if (await toggleContact(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
+  } else if (action === "aboutroom") {
+    if (!room) return toast("Join a room first.");
+    openAboutRoom(room, { stack: true });
+  } else if (action === "antiflood") {
+    if (requireLogin()) return;
+    if (!room) return toast("Join a room first.");
+    await runAntiflood(room);
+  } else if (action === "whoaccess") {
+    if (requireLogin()) return;
+    if (!room) return toast("Join a room first.");
+    openWhoHaveAccess(room);
   } else if (action === "invite") {
     if (requireLogin()) return;
     await inviteToRoom(u); // toasts the result (sent / blocked / already there)
@@ -3041,6 +3417,141 @@ async function runSearchProfileAction(action, u) {
     if (requireLogin()) return;
     if (await toggleIgnore(u.uid)) renderSearchProfileMenu(u); // label flips Add <-> Remove
   }
+}
+
+/* ---------- v55: Set "Read only" / withdraw (Chat menu) ----------
+   Only a room creator, moderator or owner may restrict a user, and
+   the room owner and creator can NEVER be set read-only (a
+   moderator cannot restrict them either). AVACS asks for a reason
+   ("Enter reason") and posts a system line; withdrawing posts
+   "full access granted". */
+async function runSetReadOnly(room, u) {
+  const me = state.user.uid;
+  if (u.uid === me) return toast("You cannot set yourself read-only.");
+  if (u.uid === room.ownerId) return toast("The room owner cannot be set read-only.");
+  if (u.uid === room.creatorId) return toast("The room creator cannot be set read-only.");
+  if (!isRoomManager(room, me)) return toast("Only the room creator, a moderator or the owner can do this.");
+  if (isReadOnly(room, u.uid)) {
+    // AVACS "Already Read Only" — offer to withdraw the restriction.
+    openInfoModal({
+      title: "Already Read Only",
+      text: `User ${u.nickname} already in "Read only" mode. Withdraw restrictions?`,
+      primaryLabel: "Withdraw",
+      onPrimary: () => withdrawReadOnly(room, u),
+      closeLabel: "Cancel"
+    });
+    return;
+  }
+  openFieldDialog({
+    title: "Enter reason", type: "text", value: "", maxLength: 100,
+    okLabel: "Set", cancelLabel: "Cancel",
+    onOk: async (reason) => {
+      reason = (reason || "").trim();
+      closeTopModal();
+      try {
+        await updateDoc(doc(db, "rooms", room.id), {
+          readOnly: arrayUnion(u.uid),
+          readOnlyReasons: { ...(room.readOnlyReasons || {}), [u.uid]: reason }
+        });
+        if (!room.readOnly) room.readOnly = [];
+        if (!room.readOnly.includes(u.uid)) room.readOnly.push(u.uid);
+        room.readOnlyReasons = { ...(room.readOnlyReasons || {}), [u.uid]: reason };
+        await postRoomSystemMessage(room, `${myDoc().nickname} set ${u.nickname} in "Read only". Reason: ${reason || "r.o"}`);
+        toast(`${u.nickname} is now in "Read only" mode.`);
+      } catch (err) {
+        toast("Could not be saved: " + friendlyAuthError(err));
+      }
+    }
+  });
+}
+async function withdrawReadOnly(room, u) {
+  try {
+    const reasons = { ...(room.readOnlyReasons || {}) };
+    delete reasons[u.uid];
+    await updateDoc(doc(db, "rooms", room.id), {
+      readOnly: arrayRemove(u.uid),
+      readOnlyReasons: reasons
+    });
+    if (room.readOnly) room.readOnly = room.readOnly.filter(id => id !== u.uid);
+    room.readOnlyReasons = reasons;
+    await postRoomSystemMessage(room, `${myDoc().nickname} full access granted to user ${u.nickname}`);
+    toast(`Full access granted to ${u.nickname}.`);
+  } catch (err) {
+    toast("Could not be saved: " + friendlyAuthError(err));
+  }
+}
+
+/* ---------- v55: Turn on/off Antiflood (Chat menu) ----------
+   AVACS: "When 'turned on' - Antiflood forbids posting messages to
+   this room for users who have less than 1000 messages or users who
+   have 'Unconfirmed' status during 60 minutes". On = 60 minutes
+   from now (antifloodUntil); off clears the flag. There is no
+   "Unconfirmed" status system, so the gate is <1000 messages. */
+async function runAntiflood(room) {
+  const me = state.user.uid;
+  if (!isRoomManager(room, me)) return toast("Only the room creator, a moderator or the owner can do this.");
+  const on = antifloodActive(room);
+  openInfoModal({
+    title: on ? "Turn off Antiflood?" : "Turn on Antiflood?",
+    text: `When "turned on" - Antiflood forbids posting messages to this room for users who have less than 1000 messages or users who have "Unconfirmed" status during 60 minutes`,
+    primaryLabel: on ? "Turn off" : "Turn on",
+    onPrimary: async () => {
+      try {
+        if (on) {
+          await updateDoc(doc(db, "rooms", room.id), { antiflood: false, antifloodUntil: null });
+          room.antiflood = false; room.antifloodUntil = null;
+          toast("Antiflood turned off.");
+        } else {
+          const until = new Date(Date.now() + 60 * 60 * 1000);
+          await updateDoc(doc(db, "rooms", room.id), { antiflood: true, antifloodUntil: until });
+          room.antiflood = true; room.antifloodUntil = until;
+          toast("Antiflood turned on for 60 minutes.");
+        }
+        const pu = state.usersById[searchState.profileUid];
+        if (pu) renderSearchProfileMenu(pu); // the label flips Turn on <-> Turn off
+      } catch (err) {
+        toast("Could not be saved: " + friendlyAuthError(err));
+      }
+    },
+    closeLabel: "Cancel"
+  });
+}
+
+/* ---------- v55: Who have access (Chat menu, private rooms) ----------
+   The users who have access to a private room: its owner, creator
+   and moderators, the users currently in it, and the users with a
+   pending invitation (the ones the viewer sent — the roomInvites
+   rules only let a user read invites they sent or received). */
+async function openWhoHaveAccess(room) {
+  const seen = new Set();
+  const rows = [];
+  const addUser = (uid, note) => {
+    if (!uid || seen.has(uid)) return;
+    seen.add(uid);
+    const u = state.usersById[uid];
+    rows.push(`<li>${u ? `${avatarSvg(u)}${crownSvg(u)}<span class="uname" style="color:${colorOf(u)}">${esc(u.nickname)}</span>` : `<span class="uname">${esc(uid)}</span>`}<span class="uinfo">${esc(note)}</span></li>`);
+  };
+  addUser(room.ownerId, "Owner");
+  addUser(room.creatorId, "Creator");
+  (room.moderators || []).forEach(id => addUser(id, "Moderator"));
+  roomOccupants(room.id).users.forEach(u => addUser(u.uid, "In this room"));
+  try {
+    const snap = await getDocs(query(collection(db, "roomInvites"), where("fromUid", "==", state.user.uid)));
+    snap.docs.forEach(d => {
+      const v = d.data();
+      if (v.roomId === room.roomId && v.status === "pending") addUser(v.toUid, "Invited");
+    });
+  } catch (_) { /* invites are best-effort here */ }
+  openRoomInfoList(`Who have access - ${roomDisplayName(room)}`, rows.join("") || "<li>No one has access yet.</li>");
+}
+
+/* ---------- v55: generic room list modal ----------
+   One list modal shared by List of moderators, In "Read only"
+   mode and Who have access. */
+function openRoomInfoList(title, rowsHtml) {
+  $("roomInfoListTitle").textContent = title;
+  $("roomInfoList").innerHTML = rowsHtml;
+  openModal("roomInfoListModal", { stack: true });
 }
 
 /* ============================================================
@@ -3655,6 +4166,11 @@ async function sendDm() {
     senderId: state.user.uid, text, read: false, createdAt: serverTimestamp()
   });
   await updateDoc(doc(db, "privateChats", chatId), { updatedAt: serverTimestamp(), lastMessage: text });
+  // v55: count this PM toward MY user rating (room + PM messages).
+  try {
+    await updateDoc(doc(db, "users", state.user.uid), { pmCount: increment(1) });
+    mergeOwnProfile({ pmCount: (myDoc().pmCount || 0) + 1 });
+  } catch (_) { /* pm count is best-effort */ }
   // v51: a sent DM ages the boxes — prune the 3-day / 50-per-box
   // retention (best-effort, never blocks the send).
   pruneDmBoxes();
