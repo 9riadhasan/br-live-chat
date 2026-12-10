@@ -666,13 +666,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-.avatar-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.avatar-pick img {
-  width: 100%; border-radius: 12px; border: 2px solid transparent;
-  cursor: pointer; background: #f6f6f6; aspect-ratio: 1; object-fit: cover;
-}
-.avatar-pick img:hover { border-color: #f3b8cd; }
-.avatar-pick img.selected { border-color: var(--pink); box-shadow: 0 0 0 2px rgba(214, 51, 108, .25); }
 
 /* ---------- Modals ---------- */
 .modal-backdrop {
