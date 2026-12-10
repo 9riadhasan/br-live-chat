@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=57.4">
+<link rel="stylesheet" href="styles.css?v=57.6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -149,25 +149,10 @@
     <!-- RIGHT: panel views (messages / search / leaderboard / admin / settings / help) -->
     <aside class="panel" id="panel">
       <button id="panelClose" class="panel-close" aria-label="Close">✕</button>
-      <div id="panel-rooms" class="panel-view" hidden>
-        <!-- v49: AVACS Chat rooms panel (video 9 + Riad's 2026-12-06
-             correction) — lavender "Chat rooms" header + X, top rooms,
-             Favourites, Public, Private, Find by Room ID, and at the
-             bottom ONLY a single centered "Enter" pill (AVACS has no
-             create-room pill, no "Enter in room", no "Menu" here —
-             creation lives in the list views' Menu). Body rendered by
-             renderRoomsPanel(). The old plain "All rooms" list is gone. -->
-        <div class="profile-table-wrap">
-          <div class="profile-table-head">
-            <span>Chat rooms</span>
-            <button id="roomsPanelClose" class="profile-table-close" aria-label="Close">✕</button>
-          </div>
-          <div id="roomsPanelBody" class="rooms-body"></div>
-        </div>
-        <div class="modal-actions hang-actions">
-          <button id="roomsEnterBtn" class="pill-btn">Enter</button>
-        </div>
-      </div>
+      <!-- v57.6: Chat rooms is ONLY the compact dialog now
+           (#myRoomsModal, below) — the panel view ("Chat rooms"
+           wrapper + big empty white space below the list) is gone;
+           AVACS Chat rooms is just the dialog (Riad 2026-12-10). -->
       <div id="panel-messages" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span> Private chat<button id="messagesClose" class="profile-table-close" aria-label="Close">✕</button></h2>
         <ul id="dmList" class="user-list"></ul>
@@ -178,39 +163,10 @@
            AVACS own profile is just the dialog (Riad 2026-12-10). -->
       <!-- v33: the old simple nick/ID search panel is gone — the Search
            toolbar button now opens the AVACS "Search by" modal instead. -->
-      <div id="panel-purse" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.8v10.4"/><path d="M15.4 9.3c-.6-.9-1.9-1.5-3.4-1.5-1.9 0-3.4 1-3.4 2.4 0 3.2 6.8 1.6 6.8 4.2 0 1.4-1.5 2.4-3.4 2.4-1.5 0-2.8-.6-3.4-1.5"/></svg></span> Purse and services<button id="purseClose" class="profile-table-close" aria-label="Close">✕</button></h2>
-        <!-- v54: AVACS Purse menu (video 11) — a two-column table like
-             Settings (label left, value right), ONLY the 7 items Riad
-             chose, in AVACS order: Transfers to/from user, Purse
-             services history, Amount in purse (live balance), Add
-             news, Invisibility mode, Change room background, Private
-             messages color. Rows open DIRECTLY on tap (v53) and the
-             Choose pill opens the selected row. NOT built: Statistics,
-             Merchants, Roulette, Lottery, Bonusolizator, Post
-             announcement, Vote for room, I'm Super-Moderator!,
-             Doorman, My gifts. -->
-        <div class="profile-table" id="purseTable"></div>
-        <div class="modal-actions hang-actions">
-          <button id="purseChooseBtn" class="pill-btn">Choose</button>
-        </div>
-        <!-- v45: admin access lives here (Riad) — the admin panel (delete /
-             ban a user's ID completely, make someone super moderator) +
-             announcements. Admin-only: the whole section is hidden for
-             everyone else (enterApp / enterGuestMode toggle it by role).
-             The account strip moved here from the Settings panel (v42→v45);
-             same ids, same handlers. -->
-        <div id="purseAdminSection" hidden>
-          <h3>Admin</h3>
-          <div class="me account-strip" id="meBox" hidden>
-            <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
-            <img id="meAvatar" src="" alt="avatar">
-            <span id="meName"></span>
-            <span id="meBrId" class="brid"></span>
-            <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> Announce</button>
-          </div>
-        </div>
-      </div>
+      <!-- v57.6: the Purse is ONLY the compact dialog now
+           (#myPurseModal, below) — the panel view ("Purse and
+           services" wrapper + big empty white space below the table)
+           is gone; AVACS Purse is just the dialog (Riad 2026-12-10). -->
       <div id="panel-market" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></span> Market</h2>
         <p class="muted">The Market is coming soon. Here you will be able to buy profile items and special goods.</p>
@@ -238,32 +194,11 @@
           <button class="primary-btn" type="submit">Send</button>
         </form>
       </div>
-      <div id="panel-settings" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg></span> Settings</h2>
-        <!-- v45: AVACS Settings table (video 7) — two columns (grey label /
-             pale-yellow value, selected row blue), lavender "Settings"
-             header + X, bottom "Change" + "Main menu" pills. Rows in
-             AVACS order: Change user, Accept Private Messages, Color in
-             chat. (v45 also had our Private Chat inbox row here — NOT
-             an AVACS option; v56.3 removed it per Riad.) The other AVACS rows
-             (Chat background, Photo size/format, Voice message, Visible
-             languages, Geolocation) are NOT built (Riad: not needed).
-             The v44 menu + Account / My Profile / Change Password
-             sub-views are gone: Profile + Password live in the Profile
-             table, logout is the "Change user" row, admin access moved
-             to the Purse panel. Rows are rendered by renderSettingsTable. -->
-        <div class="profile-table-wrap">
-          <div class="profile-table-head">
-            <span>Settings</span>
-            <button id="settingsTableClose" class="profile-table-close" aria-label="Close">✕</button>
-          </div>
-          <div class="profile-table" id="settingsTable"></div>
-        </div>
-        <div class="modal-actions hang-actions">
-          <button id="settingsChangeBtn" class="pill-btn">Change</button>
-          <button id="settingsMainMenuBtn" class="pill-btn">Main menu</button>
-        </div>
-      </div>
+      <!-- v57.6: Settings is ONLY the compact dialog now
+           (#mySettingsModal, below) — the panel view (outer "Settings"
+           wrapper + the DUPLICATE inner "Settings" header + big empty
+           white space below the table) is gone; AVACS Settings is just
+           the dialog with ONE header (Riad 2026-12-10). -->
       <div id="panel-help" class="panel-view" hidden>
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span> Help</h2>
         <ul class="help-list">
@@ -749,6 +684,69 @@
     <div class="profile-table" id="profileTable"></div>
   </div>
 
+  <!-- v57.6: AVACS Purse is ONLY the compact dialog (like the Profile
+       in v57.3) — the panel view is gone (Riad 2026-12-10). The 7
+       rows open DIRECTLY on tap (v53); Choose opens the selected
+       row. The admin section lives inside the dialog (admin-only). -->
+  <div id="myPurseModal" class="modal lav-modal grey-body" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3><svg class="title-i" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6.8v10.4"/><path d="M15.4 9.3c-.6-.9-1.9-1.5-3.4-1.5-1.9 0-3.4 1-3.4 2.4 0 3.2 6.8 1.6 6.8 4.2 0 1.4-1.5 2.4-3.4 2.4-1.5 0-2.8-.6-3.4-1.5"/></svg>Purse and services</h3>
+    <div class="profile-table" id="purseTable"></div>
+    <div class="modal-actions hang-actions">
+      <button id="purseChooseBtn" class="pill-btn">Choose</button>
+    </div>
+    <!-- v45: admin access lives here (Riad) — the admin panel (delete /
+         ban a user's ID completely, make someone super moderator) +
+         announcements. Admin-only: the whole section is hidden for
+         everyone else (enterApp / enterGuestMode toggle it by role).
+         The account strip moved here from the Settings panel (v42→v45);
+         same ids, same handlers. -->
+    <div id="purseAdminSection" hidden>
+      <h3>Admin</h3>
+      <div class="me account-strip" id="meBox" hidden>
+        <button class="tool-btn" data-view="admin" id="adminToolBtn" data-tip="Admin" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span>Admin</span></button>
+        <img id="meAvatar" src="" alt="avatar">
+        <span id="meName"></span>
+        <span id="meBrId" class="brid"></span>
+        <button id="announceBtn" class="mini-btn" hidden><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg></span> Announce</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v57.6: AVACS Settings is ONLY the compact dialog (like the
+       Profile in v57.3) — the panel view is gone (Riad 2026-12-10).
+       ONE "Settings" header only (the panel had a duplicate: outer
+       h2 + inner header). The 3 rows open DIRECTLY on
+       tap; Change opens the selected row; Main menu closes. -->
+  <div id="mySettingsModal" class="modal lav-modal grey-body" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3><svg class="title-i" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>Settings</h3>
+    <div class="profile-table" id="settingsTable"></div>
+    <div class="modal-actions hang-actions">
+      <button id="settingsChangeBtn" class="pill-btn">Change</button>
+      <button id="settingsMainMenuBtn" class="pill-btn">Main menu</button>
+    </div>
+  </div>
+
+  <!-- v57.6: AVACS Chat rooms is ONLY the compact dialog (like the
+       Profile in v57.3) — the panel view is gone (Riad 2026-12-10).
+       Top rooms, Favourites, Public, Private, Find by Room ID, and
+       ONLY a single centered "Enter" pill (AVACS has no create-room
+       pill, no "Enter in room", no "Menu" here — creation lives in
+       the list views' Menu). Body rendered by renderRoomsPanel().
+       The list sub-views + About room stack ON TOP of this dialog
+       (v57.1 grid/z-index stacking). -->
+  <div id="myRoomsModal" class="modal lav-modal grey-body" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Chat rooms</h3>
+    <div class="profile-table-wrap">
+      <div id="roomsPanelBody" class="rooms-body"></div>
+    </div>
+    <div class="modal-actions hang-actions">
+      <button id="roomsEnterBtn" class="pill-btn">Enter</button>
+    </div>
+  </div>
+
   <!-- v56: AVACS "About user" (video 13) — the full Information
        content: Nick, UID, Gender, Nick color, Country/region,
        City, In chat since, Last visit, Now in room. -->
@@ -990,6 +988,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57.4"></script>
+<script type="module" src="app.js?v=57.6"></script>
 </body>
 </html>
