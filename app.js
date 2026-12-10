@@ -461,6 +461,10 @@ function openModal(id, opts = {}) {
   $("modalBackdrop").hidden = false;
   $(id).hidden = false;
   modalStack.push(id);
+  // v57.1: the topmost dialog paints on top — z-index follows the
+  // STACK order, not DOM order (e.g. About user opens above the
+  // Contacts book even though it sits earlier in the HTML).
+  $(id).style.zIndex = String(modalStack.length);
   refreshModalLive();
 }
 function closeTopModal() {
@@ -838,10 +842,18 @@ async function enterApp() {
   subscribeLive();
   subscribeDmBadge(); // re-attached on every login + badge computed at once
   subscribeFriends(); // v49: friends subscription only (keeps state.friendIds fresh for the PM filter)
+  // v57.2 (Riad 2026-12-09): capture the room I was ALREADY in BEFORE
+  // this login's join — joinRoom writes currentRoom on join, and
+  // clearCurrentRoom only runs on logout, so a tab close/reopen keeps
+  // the stored room. Only post "[joined room]" when actually ARRIVING
+  // from elsewhere (another room, first login, or after a proper
+  // logout) — NOT on a reload while already in this room, which used
+  // to flood the log with a join line on every reload.
+  const wasRoom = state.profile && state.profile.currentRoom;
   await joinDefaultRoom(true);
   // v25: AVACS posts "Riad [joined room]" when you enter the app.
   // No room (empty state) → no join line.
-  if (state.currentRoom) {
+  if (state.currentRoom && wasRoom !== state.currentRoomId) {
     try {
       await addDoc(collection(db, "messages"), {
         roomId: state.currentRoomId, type: "system", senderId: state.user.uid,
@@ -2505,8 +2517,10 @@ function openAboutUser(u) {
     // AVACS shows it in the user info (video 5: "Rating - Novice [0]").
     ["Rating", ratingLabelOf(u)]
   ];
-  $("aboutUserTable").innerHTML = rows.map(([label, value]) =>
-    `<div class="rt-row"><span class="rt-label">${label}</span><span class="rt-value">${esc(String(value))}</span></div>`).join("");
+  // v57.2: the first row (Nick) opens selected, like AVACS
+  // (video 13: the Nick row is blue when the dialog opens).
+  $("aboutUserTable").innerHTML = rows.map(([label, value], i) =>
+    `<div class="rt-row${i === 0 ? " selected" : ""}"><span class="rt-label">${label}</span><span class="rt-value">${esc(String(value))}</span></div>`).join("");
   openModal("aboutUserModal", { stack: true });
 }
 /* "Now in room": a public room shows its name; a private room
