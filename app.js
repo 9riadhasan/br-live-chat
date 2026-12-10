@@ -76,6 +76,7 @@ const state = {
   roomsSelectedId: null, // v48: room selected in the Chat rooms panel / list popups
   roomList: null,        // v48: { kind, title, rooms, page } for the room list popup
   roomMore: null,        // v48: { roomId, action } for the More actions popup
+  movedRoom: null,       // v57.11: { roomId, action } for the moved-line "Choose action" dialog
   aboutRoomId: null,     // v48: room whose About popup is open
   lastRoomId: null,      // to print the classic "moved to room" line
   unsubMessages: null,
@@ -1445,16 +1446,33 @@ async function joinRoom(roomId, initial = false, opts = {}) {
   // named by the "[moved to room ...]" system lines and the rooms panel.
   renderRoomsPanel(); // v49: the sidebar room list is gone; the panel is the only room list
 
-  // Classic AVACS system line when moving rooms (not on first join).
-  // Guests never write: there is no user to attribute the line to.
-  // v57.7: a fresh room creation suppresses the "[moved to room]"
-  // line — AVACS shows "[created room]" + "[joined room]" instead.
+  // v57.11: AVACS parity — when moving rooms (not on first join),
+  // the OLD room gets "{nick} [moved to room 'X']" (a clickable room
+  // link for the people left behind, so they see where you went and
+  // can follow) and the NEW room gets "{nick} [joined room]".
+  // Before v57.11 the moved line went to the NEW room instead (backwards
+  // vs AVACS) and nothing was posted to the old room at all. Guests
+  // never write: there is no user to attribute the line to.
+  // v57.7: a fresh room creation suppresses BOTH lines — AVACS shows
+  // "[created room]" + "[joined room]" instead (the create flow posts
+  // those itself, so suppressMoveLine must skip both, not just one).
   if (!initial && prevId && prevId !== roomId && state.user && !opts.suppressMoveLine) {
-    await addDoc(collection(db, "messages"), {
-      roomId, type: "system", senderId: state.user.uid, roomPublic: !room.locked,
-      text: `${state.profile.nickname} [moved to room '${room.nameBn || room.name}']`,
-      createdAt: serverTimestamp()
-    });
+    const oldRoom = state.rooms.find(r => r.id === prevId);
+    try {
+      await addDoc(collection(db, "messages"), {
+        roomId: prevId, type: "system", senderId: state.user.uid, roomPublic: oldRoom ? !oldRoom.locked : true,
+        text: `${state.profile.nickname} [moved to room '${room.nameBn || room.name}']`,
+        targetRoomId: roomId,
+        createdAt: serverTimestamp()
+      });
+    } catch (_) { /* the moved line is best-effort */ }
+    try {
+      await addDoc(collection(db, "messages"), {
+        roomId, type: "system", senderId: state.user.uid, roomPublic: !room.locked,
+        text: `${state.profile.nickname} [joined room]`,
+        createdAt: serverTimestamp()
+      });
+    } catch (_) { /* the join line is best-effort */ }
   }
   state.lastRoomId = roomId;
   updateTopStrip(); // v30: the green strip shows this room's description (unless an announcement overrides it).
@@ -1494,15 +1512,24 @@ function renderChatLog(messages) {
     if (m.type === "system") {
       const sender = state.usersById[m.senderId];
       // System text is "{nick} [moved to room 'X']" / "{nick} [joined room]":
-      // the name keeps its colour, the bracket part is black (video).
+      // the name keeps its colour, the bracket part is green (video).
       // v55.1: the name is a .sender span (not a plain <b>) so tapping
       // it opens the Chat menu, exactly like a regular message name —
       // the .sender click binding below covers it, and its `if (u)`
       // guard does nothing when the user is not in the cache.
+      // v57.11: a "[moved to room 'X']" bracket is a ROOM LINK — the
+      // bracket is a .sys-room-link span (tapping it opens the AVACS
+      // "Choose action" dialog: Go to room / About room / Menu).
+      // "[joined room]" and "[created room]" stay plain .sys-rest.
       const cut = (m.text || "").indexOf(" [");
       const namePart = cut > 0 ? m.text.slice(0, cut) : (m.text || "");
       const restPart = cut > 0 ? m.text.slice(cut + 1) : "";
-      return `<div class="line sys${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(namePart)}</span>${restPart ? ` <span class="sys-rest">${esc(restPart)}</span>` : ""}</div>`;
+      const movedName = parseMovedRoomName(restPart);
+      const movedTarget = movedName ? resolveMovedRoom(m.targetRoomId, movedName) : null;
+      const restHtml = !restPart ? "" : movedName
+        ? ` <span class="sys-room-link" data-room-id="${movedTarget ? esc(movedTarget.id) : ""}" data-room-name="${esc(movedName)}">${esc(restPart)}</span>`
+        : ` <span class="sys-rest">${esc(restPart)}</span>`;
+      return `<div class="line sys${newCls}${latestCls}">${avatarSvg(sender)}${crownSvg(sender)}<span class="sender" data-uid="${m.senderId}" style="color:${colorOf(sender)}">${esc(namePart)}</span>${restHtml}</div>`;
     }
     const sender = state.usersById[m.senderId] || { nickname: "?", color: "#333" };
     const body = m.imageUrl
@@ -1523,6 +1550,13 @@ function renderChatLog(messages) {
   log.querySelectorAll(".sender").forEach(el => el.addEventListener("click", () => {
     const u = state.usersById[el.dataset.uid];
     if (u) openSearchProfile(u);
+  }));
+  // v57.11: tapping a "[moved to room 'X']" room link opens the AVACS
+  // "Choose action" dialog (Go to room / About room / Menu) for that
+  // room. The room is resolved at tap time (id first, then name) so a
+  // room renamed after the line was written still resolves.
+  log.querySelectorAll(".sys-room-link").forEach(el => el.addEventListener("click", () => {
+    openMovedRoomActions(el.dataset.roomId, el.dataset.roomName);
   }));
   log.scrollTop = log.scrollHeight;
 }
@@ -2230,6 +2264,96 @@ async function runMoreAction(room, action) {
   else if (action === "changetype") { await runChangeType(room); }
   else if (action === "changelang") { await runChangeLanguage(room); }
   else if (action === "renameroom") { await runRenameRoom(room); }
+}
+
+/* ---------- v57.11: "Choose action" for a tapped "[moved to room 'X']" line ----------
+   AVACS (video 17): tapping a moved-room line in the log opens a
+   "Choose action" dialog — "Go to room" / "About room" / "Menu" +
+   OK. The moved line is a room link for ANY user's move, not just
+   your own. The NAME in the line still opens the Chat menu (v55.1);
+   only the bracket part is the room link. */
+const MOVED_ROOM_ACTIONS = [
+  { id: "go", label: "Go to room" },
+  { id: "about", label: "About room" },
+  { id: "menu", label: "Menu" }
+];
+// Room name inside "[moved to room 'X']" (greedy: a name containing
+// a quote still parses, taking the LAST quote as the end). Null for
+// any other system text ("[joined room]", "[created room]", ...).
+function parseMovedRoomName(text) {
+  const m = (text || "").match(/^\[moved to room '(.+)'\]$/);
+  return m ? m[1] : null;
+}
+// Resolve the room a moved line points to: the stored targetRoomId
+// first (v57.11 writes it), then the room name (old moved lines
+// written before v57.11 have no targetRoomId). Null if the room is
+// gone (deleted) or the name no longer matches (renamed).
+function resolveMovedRoom(targetRoomId, roomName) {
+  if (targetRoomId) {
+    const byId = state.rooms.find(r => r.id === targetRoomId);
+    if (byId) return byId;
+  }
+  if (roomName) return state.rooms.find(r => roomDisplayName(r) === roomName || r.name === roomName) || null;
+  return null;
+}
+function openMovedRoomActions(roomId, roomName) {
+  const room = resolveMovedRoom(roomId, roomName);
+  if (!room) { toast("This room no longer exists."); return; }
+  state.movedRoom = { roomId: room.id, action: "go" };
+  renderMovedRoomActions(room);
+  openModal("movedRoomModal");
+}
+function renderMovedRoomActions(room) {
+  $("movedRoomOptions").innerHTML = MOVED_ROOM_ACTIONS.map(a => `
+    <button type="button" class="search-opt ${state.movedRoom.action === a.id ? "selected" : ""}" data-act="${a.id}">${esc(a.label)}</button>`).join("");
+  $("movedRoomOptions").querySelectorAll(".search-opt").forEach(b => b.addEventListener("click", async () => {
+    // v53 DIRECT-TAP: tapping an item executes it at once; the
+    // selection is still recorded so OK runs the same item.
+    state.movedRoom.action = b.dataset.act;
+    renderMovedRoomActions(room);
+    await runMovedRoomAction(room, b.dataset.act);
+  }));
+}
+async function runMovedRoomAction(room, action) {
+  if (action === "go") { await goToMovedRoom(room); }
+  else if (action === "about") { openAboutRoom(room, { stack: true }); }
+  else if (action === "menu") { openMoreActions(room, { stack: true }); }
+}
+$("movedRoomOkBtn").addEventListener("click", async () => {
+  const room = state.rooms.find(r => r.id === state.movedRoom?.roomId);
+  if (!room) return closeTopModal();
+  await runMovedRoomAction(room, state.movedRoom.action || "go");
+});
+// v57.11: "Go to room" from a moved line — a private room needs an
+// INVITE (Riad 2026-12-10: "Private room ইনভাইট না করলে যেতে পারবে
+// না"). Owner/creator/moderator/admin always pass; anyone else needs
+// a PENDING roomInvites record (toUid == me, roomId == room.roomId,
+// status == "pending"). This is invite-based, NOT a password check —
+// tryJoinRoom's password prompt is untouched and only applies to the
+// room list. The query filters by toUid only and matches roomId +
+// status client-side, so no new composite index is needed (the same
+// single-field query openInvitesBox already uses).
+async function canGoToRoom(room) {
+  if (!room.locked) return true;
+  const me = state.user && state.user.uid;
+  if (!me) return false; // guests: goToMovedRoom sends them to login
+  if (isRoomManager(room, me) || state.profile?.role === "admin") return true;
+  try {
+    const snap = await getDocs(query(collection(db, "roomInvites"), where("toUid", "==", me)));
+    return snap.docs.some(d => {
+      const inv = d.data();
+      return inv.roomId === room.roomId && inv.status === "pending";
+    });
+  } catch (_) { return false; }
+}
+async function goToMovedRoom(room) {
+  if (!state.user || state.guest) { closeModals(); return requireLogin(); }
+  if (room.id === state.currentRoomId) { closeModals(); return; } // already there
+  if (!(await canGoToRoom(room))) {
+    return toast("This is a private room. You need an invitation to enter.");
+  }
+  closeModals();
+  await joinRoom(room.id);
 }
 
 /* ---------- v55: More menu — moderators / read-only / owner ---------- */
