@@ -22,7 +22,7 @@
   .splash.hide { opacity: 0; pointer-events: none; }
   .splash[hidden] { display: none; }
 </style>
-<link rel="stylesheet" href="styles.css?v=57.11">
+<link rel="stylesheet" href="styles.css?v=57.12">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -821,8 +821,8 @@
 
   <!-- v51: Incoming / Outgoing messages — DM boxes (max 50, 3-day
        retention). Rows: peer name | date | preview. Tap a row (or
-       Read) to open the message view; About user opens the user
-       popup for the peer. -->
+       Read) to open the message view; About user opens the About
+       user dialog for the peer (v57.12, AVACS). -->
   <div id="dmBoxModal" class="modal lav-modal community-modal" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3 id="dmBoxTitle">Incoming messages</h3>
@@ -834,14 +834,32 @@
   </div>
 
   <!-- v51: DM message view — "Nick - 8 hr(s), 17 min(s) ago"
-       header, the message text, Reply + About user pills. -->
-  <div id="dmViewModal" class="modal lav-modal community-modal" hidden>
+       header, the message text, Reply + About user pills.
+       v57.12: restyled as the AVACS GREEN popup (video 18) — dark
+       green name bar, light green body, dark green pills. It pops up
+       automatically when a PM arrives (see subscribeDmBadge) and is
+       also the message view from the Incoming/Outgoing boxes and the
+       Messages history list. -->
+  <div id="dmViewModal" class="modal dm-popup" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3 id="dmViewTitle"></h3>
     <p id="dmViewText" class="cb-view-text"></p>
     <div class="modal-actions hang-actions">
       <button id="dmViewReplyBtn" class="pill-btn">Reply</button>
       <button id="dmViewAboutBtn" class="pill-btn">About user</button>
+    </div>
+  </div>
+
+  <!-- v57.12: "Messages history" (AVACS, video 18) — all private
+       messages, newest first: sender name | preview | date. Tap a row
+       (or Read) to open the green message popup. Opened from the Chat
+       menu "Private messages history" item. -->
+  <div id="pmHistoryModal" class="modal lav-modal community-modal" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Messages history</h3>
+    <ul id="pmHistoryList" class="cb-list"></ul>
+    <div class="modal-actions hang-actions">
+      <button id="pmHistoryReadBtn" class="pill-btn">Read</button>
     </div>
   </div>
 
@@ -997,6 +1015,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57.11"></script>
+<script type="module" src="app.js?v=57.12"></script>
 </body>
 </html>
