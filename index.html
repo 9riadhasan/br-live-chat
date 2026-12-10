@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=57">
+<link rel="stylesheet" href="styles.css?v=57.2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -399,7 +399,7 @@
        (v55.2: Transfer from purse removed — Riad says LATER. Choose button removed — AVACS has only Apply + Who in room.) Direct-tap opens an item; Apply
        runs the selected item; "Who in room" opens the room's
        online list. The user's name is shown under the title. -->
-  <div id="searchProfileModal" class="modal lav-modal" hidden>
+  <div id="searchProfileModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3>Chat menu</h3>
     <div id="searchProfileTitle" class="chat-menu-user"></div>
@@ -704,7 +704,7 @@
   <!-- v48: "About room" (video 9) — lavender header, two-column table
        (grey label / pale-yellow value, like the Profile table), "More"
        pill. NO "Vote!" — it comes with the Rating system. -->
-  <div id="roomAboutModal" class="modal lav-modal" hidden>
+  <div id="roomAboutModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1e40af"/><rect x="11" y="10" width="2" height="8" fill="#fff"/><circle cx="12" cy="7" r="1.4" fill="#fff"/></svg></span> About room</h3>
     <div class="profile-table" id="roomAboutTable"></div>
@@ -721,7 +721,7 @@
        moderators, Add moderator, In "Read only" mode, Change room
        background, Change owner, Change type, Change language,
        Rename room. Votes statistics and Room bot are NOT built. -->
-  <div id="roomMoreModal" class="modal lav-modal" hidden>
+  <div id="roomMoreModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3>More actions</h3>
     <div id="roomMoreOptions" class="search-opt-list"></div>
@@ -746,7 +746,7 @@
        Country + City on the right. "About user" opens the About
        user dialog for the selected user; "Set to read-only"
        (manager-only) runs the read-only flow. -->
-  <div id="roomWhoModal" class="modal lav-modal" hidden>
+  <div id="roomWhoModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3><svg class="title-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1e6fd9" stroke="#fff" stroke-width="1"/><rect x="10.8" y="10" width="2.4" height="8" rx="1.2" fill="#fff"/><circle cx="12" cy="7" r="1.6" fill="#fff"/></svg>Users in room</h3>
     <ul id="roomWhoList" class="who-list"></ul>
@@ -759,7 +759,7 @@
   <!-- v56: AVACS "About user" (video 13) — the full Information
        content: Nick, UID, Gender, Nick color, Country/region,
        City, In chat since, Last visit, Now in room. -->
-  <div id="aboutUserModal" class="modal lav-modal" hidden>
+  <div id="aboutUserModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3><svg class="title-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1e6fd9" stroke="#fff" stroke-width="1"/><rect x="10.8" y="10" width="2.4" height="8" rx="1.2" fill="#fff"/><circle cx="12" cy="7" r="1.6" fill="#fff"/></svg>About user</h3>
     <div id="aboutUserTable" class="rating-table"></div>
@@ -772,7 +772,7 @@
   <!-- v56: AVACS "Personal data" (video 13) — First name,
        Second name, Birthday, Zodiac sign, Chinese sign, and a
        "More about user" button (bio, or the no-info message). -->
-  <div id="personalInfoModal" class="modal lav-modal" hidden>
+  <div id="personalInfoModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3>Personal data</h3>
     <div id="personalInfoTable" class="rating-table"></div>
@@ -798,7 +798,7 @@
        Invitations to rooms, Ignore-list, About community. NOT
        Incoming files / best photo / Invite friend / Important
        messages. -->
-  <div id="communityMenuModal" class="modal lav-modal community-modal" hidden>
+  <div id="communityMenuModal" class="modal lav-modal community-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3>Community</h3>
     <div id="communityMenuOptions" class="search-opt-list"></div>
@@ -997,6 +997,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57"></script>
+<script type="module" src="app.js?v=57.2"></script>
 </body>
 </html>
