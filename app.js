@@ -84,7 +84,6 @@ const state = {
   dmPeer: null,          // profile of DM partner
   unsubDmLog: null,
   dmChatIds: null,        // v46: ids of my private chats (from renderDmList) — a local existence check that never throws
-  typingTimeout: null,
   pendingLockedRoom: null,
   lbPeriod: "week",
   adminUsers: [],       // users list cached by renderAdmin()
@@ -1471,7 +1470,6 @@ async function joinRoom(roomId, initial = false, opts = {}) {
     console.error("messages listener:", err);
     toast("Chat could not be loaded: " + (err.code || err.message));
   });
-  subscribeTyping(roomId);
   // v28: auto-prune old messages, fire-and-forget — never blocks entry.
   pruneRoom(roomId);
 }
@@ -1585,44 +1583,16 @@ async function sendMessage() {
     const room = state.rooms.find(r => r.id === state.currentRoomId);
     if (room) room.messageCount = (Number(room.messageCount) || 0) + 1;
   } catch (_) { /* room count is best-effort */ }
-  stopTyping();
   // v28: prune old messages after a successful send, fire-and-forget.
   pruneRoom(state.currentRoomId);
 }
 $("sendBtn").addEventListener("click", sendMessage);
 $("msgInput").addEventListener("keydown", (e) => { if (e.key === "Enter") sendMessage(); });
 
-/* Typing indicator — re-subscribed per room inside joinRoom. */
-let unsubTyping = null;
-function subscribeTyping(roomId) {
-  if (unsubTyping) unsubTyping();
-  unsubTyping = onSnapshot(query(collection(db, "typing"), where("roomId", "==", roomId)), (snap) => {
-    // Only very recent typing (last 10s): stale typing docs (left behind
-    // when a tab closed mid-typing) used to show ghost names forever.
-    const others = snap.docs.map(d => d.data()).filter(t => {
-      if (t.uid === state.user?.uid) return false;
-      const at = tsToDate(t.updatedAt);
-      return at && Date.now() - at.getTime() < 10_000;
-    });
-    $("typingBar").hidden = others.length === 0;
-    $("typingBar").textContent = others.length ? others.map(t => t.nickname).join(", ") + " is typing..." : "";
-  });
-}
+// v57.10: the typing indicator ("X is typing...") is removed entirely —
+// no typing subscription, no typing write, no typing bar. The msgInput
+// focus handler below is the guest guard, NOT typing, so it stays.
 $("msgInput").addEventListener("focus", () => { if (state.guest || !state.user) openAuthOverlay(); });
-$("msgInput").addEventListener("input", () => {
-  if (!state.user) return;
-  if (!state.currentRoom) return;
-  setDoc(doc(db, "typing", `${state.currentRoomId}_${state.user.uid}`), {
-    roomId: state.currentRoomId, uid: state.user.uid,
-    nickname: state.profile.nickname, updatedAt: serverTimestamp()
-  }).catch(() => {});
-  clearTimeout(state.typingTimeout);
-  state.typingTimeout = setTimeout(stopTyping, 3000);
-});
-async function stopTyping() {
-  if (!state.user || !state.currentRoomId) return;
-  deleteDoc(doc(db, "typing", `${state.currentRoomId}_${state.user.uid}`)).catch(() => {});
-}
 /* ---------- v25: AVACS composer — pencil FAB + "Message to chat" popup ----------
    The FAB opens the black composer popup; Send (sendMessage) closes
    it after posting. "Add smiley" swaps to the picker modal (one
