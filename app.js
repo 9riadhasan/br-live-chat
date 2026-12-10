@@ -100,6 +100,10 @@ const state = {
   dmBox: null,          // v51: { kind: "incoming"|"outgoing", msgs: [], selectedId } for the DM boxes
   dmViewMsg: null,      // v51: { kind, msg, peer } — the DM being viewed
   dmComposePeer: null,  // v51: peer of the "Message to X" composer
+  pmHistory: null,      // v57.12: { msgs: [], selectedId } for the "Messages history" list (AVACS, video 18)
+  dmPopupSince: 0,      // v57.12: ms time when the incoming-PM popup system was armed (login); messages created at/before this are backlog, never popped up
+  dmPopupSeen: {},      // v57.12: chatId -> latest message id already processed by the popup listener
+  dmPopupUnsubs: {},    // v57.12: chatId -> unsubscribe fn for the per-chat latest-message listener
   invites: [],          // v51: pending room invitations to me
   inviteSel: null,      // v51: selected invitation id
   ignoreSel: null,      // v51: selected ignored uid in the Ignore-list
@@ -873,6 +877,7 @@ async function enterGuestMode() {
   // permission-denied on sign-out and toast an error at a guest.
   if (state.unsubDmLog) { state.unsubDmLog(); state.unsubDmLog = null; }
   if (state.dmBadgeUnsub) { state.dmBadgeUnsub(); state.dmBadgeUnsub = null; }
+  dmPopupDisarm(); // v57.12: drop the per-chat incoming-PM popup listeners
   $("appView").hidden = false; $("meBox").hidden = true;
   $("adminToolBtn").hidden = true; $("announceBtn").hidden = true;
   $("purseAdminSection").hidden = true; // v45: no admin access for guests
@@ -1747,6 +1752,10 @@ $("createRoomForm").addEventListener("submit", async (e) => {
   if (!canCreateRoom()) return showCreateRoomBlocked();
   const name = $("newRoomName").value.trim();
   const locked = $("newRoomLocked").checked;
+  // v57.12: a locked (private) room needs a real password — without
+  // this, sha256("") would be stored and anyone could enter with an
+  // empty password.
+  if (locked && $("newRoomPw").value.length < 4) { toast("Enter a password of at least 4 characters for a private room."); return; }
   try {
     // v48: Room IDs are sequential numbers in creation order — the
     // next ID comes from meta/counters.roomCount (the HIGHEST
@@ -2253,7 +2262,7 @@ async function runMoreAction(room, action) {
   else if (action === "fav") { await toggleFavRoom(room); renderMoreActions(room); renderRoomsPanel(); }
   else if (action === "owner") {
     if (!state.usersById[room.ownerId]) { toast("The owner has no profile."); return; }
-    closeModals(); openProfile(room.ownerId);
+    closeModals(); openSearchProfile(state.usersById[room.ownerId]); // v57.12: AVACS opens the OWNER'S CHAT MENU (was: the small profile popup)
   }
   else if (action === "who") { openWhoInRoom(room); }
   else if (action === "mods") { openModeratorList(room); }
@@ -3019,7 +3028,66 @@ $("dmBoxAboutBtn").addEventListener("click", () => {
   const m = dmBoxSelected();
   const u = m && state.usersById[m.peerId];
   if (!u) return toast("Choose a message first.");
-  openSearchProfile(u); // About user → the user popup
+  openAboutUser(u); // v57.12: AVACS "About user" opens the full About user dialog (was: the Chat menu)
+});
+
+/* ---------- v57.12: "Messages history" (AVACS, video 18) ----------
+   The Chat menu "Private messages history" item opens this list — ALL
+   my private messages, newest first, each row: sender name | preview
+   | date (like the AVACS "Messages history" dialog). Tapping a row
+   (or Read) opens the green popup for that message. The per-user DM
+   thread (openDm) is untouched — it stays reachable from the Chat
+   menu "Private message" item. */
+function renderPmHistory() {
+  const h = state.pmHistory;
+  if (!h) return;
+  $("pmHistoryList").innerHTML = h.msgs.map(m => {
+    const sender = state.usersById[m.senderId];
+    const name = sender ? sender.nickname : m.senderId;
+    // v57.12: AVACS Messages history rows are ONE line — name |
+    // preview | date — plain black text (Riad 2026-12-10: our
+    // two-line carded rows did not match AVACS). No avatar/crown
+    // and no nick colour here, like AVACS.
+    return `<li data-id="${m.id}" class="${h.selectedId === m.id ? "selected" : ""}">
+      <span class="uname">${esc(name)}</span>
+      <span class="cb-preview">${esc(m.text || "")}</span>
+      <span class="cb-date">${esc(fmtShortDate(m.createdAt))}</span></li>`;
+  }).join("") || `<li class="empty">No private messages.</li>`;
+  $("pmHistoryList").querySelectorAll("li[data-id]").forEach(el => el.addEventListener("click", () => {
+    h.selectedId = el.dataset.id;
+    renderPmHistory();
+    const m = h.msgs.find(x => x.id === el.dataset.id);
+    if (m) openDmMessageView("history", m);
+  }));
+}
+async function openPmHistory() {
+  state.pmHistory = { msgs: [], selectedId: null };
+  $("pmHistoryList").innerHTML = `<li class="empty">Loading...</li>`;
+  openModal("pmHistoryModal", { stack: true });
+  try {
+    // Same source as the DM boxes (fetchAllDmMessages) + the same
+    // 3-day/50-cap prune, so a pruned message never flashes here.
+    const all = await fetchAllDmMessages();
+    const deleted = await pruneDmBoxes(all);
+    const visible = all.filter(m => !deleted.has(m.chatId + "/" + m.id));
+    visible.sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
+    state.pmHistory.msgs = visible.slice(0, 50);
+    if (state.pmHistory.msgs.length) state.pmHistory.selectedId = state.pmHistory.msgs[0].id;
+    renderPmHistory();
+  } catch (e) {
+    $("pmHistoryList").innerHTML = `<li class="empty">Could not be loaded.</li>`;
+    toast("Messages could not be loaded: " + (e.code || e.message));
+  }
+}
+function pmHistorySelected() {
+  const h = state.pmHistory;
+  if (!h) return null;
+  return h.msgs.find(m => m.id === h.selectedId) || h.msgs[0] || null;
+}
+$("pmHistoryReadBtn").addEventListener("click", () => {
+  const m = pmHistorySelected();
+  if (!m) return toast("Choose a message first.");
+  openDmMessageView("history", m);
 });
 /* ---------- DM message view + "Message to X" composer ---------- */
 function openDmMessageView(kind, m) {
@@ -3029,6 +3097,10 @@ function openDmMessageView(kind, m) {
   $("dmViewText").textContent = m.text || "";
   // v54: the sender's bought black PM colour shows here too.
   $("dmViewText").classList.toggle("pm-black", pmColorActive(state.usersById[m.senderId]));
+  // v57.12: if the popup is already open (a second PM arrived while
+  // the first popup is up), update it in place — show the latest one
+  // instead of stacking a second popup on top.
+  if (!$("dmViewModal").hidden) return;
   openModal("dmViewModal", { stack: true });
 }
 $("dmViewReplyBtn").addEventListener("click", async () => {
@@ -3281,6 +3353,15 @@ $("roomMenuCreateBtn").addEventListener("click", () => {
   if (requireLogin()) return;
   // v57.7: Amateur rating (500+) required to create a room.
   if (!canCreateRoom()) return showCreateRoomBlocked();
+  // v57.12: the create form follows the list it was opened from —
+  // from the Private rooms list the room starts locked (private),
+  // from anywhere else it starts public. The user can still flip
+  // the checkbox. (Before this, the form always started public, so
+  // a room created from the Private list came out Public.)
+  const fromPrivate = state.roomList && state.roomList.kind === "private";
+  $("newRoomLocked").checked = !!fromPrivate;
+  $("newRoomPwWrap").hidden = !fromPrivate;
+  if (fromPrivate) $("newRoomPw").value = "";
   openModal("roomModal"); // closes the menu + list, opens the create form
 });
 $("roomMenuFavBtn").addEventListener("click", async () => {
@@ -3766,10 +3847,17 @@ $("searchProfileWhoBtn").addEventListener("click", () => {
 });
 async function runSearchProfileAction(action, u) {
   const room = chatMenuRoom();
-  if (action === "dm" || action === "history") {
+  if (action === "dm") {
     closeModals();
     if (requireLogin()) return;
     openDm(u);
+  } else if (action === "history") {
+    // v57.12: AVACS "Private messages history" opens the "Messages
+    // history" LIST (all PMs, newest first) — it used to open the DM
+    // thread with this user, same as "Private message".
+    closeModals();
+    if (requireLogin()) return;
+    openPmHistory();
   } else if (action === "info") {
     openAboutUser(u); // v56: the full About user dialog (10 fields since v57), AVACS-style — replaces the simple profile popup
   } else if (action === "rating") {
@@ -5319,10 +5407,87 @@ async function updateMsgBadge() {
 function subscribeDmBadge() {
   if (!state.user) return;
   if (state.dmBadgeUnsub) { state.dmBadgeUnsub(); state.dmBadgeUnsub = null; }
+  // v57.12: arm the incoming-PM popup system + attach per-chat
+  // latest-message listeners (a new chat gets one, a vanished chat
+  // loses its listener — see subscribeDmPopupChats).
+  dmPopupArm();
   state.dmBadgeUnsub = onSnapshot(query(collection(db, "privateChats"), where("members", "array-contains", state.user.uid)),
-    () => updateMsgBadge(),
+    (snap) => { updateMsgBadge(); subscribeDmPopupChats(snap); },
     (err) => { console.error("dm badge listener:", err); state.dmBadgeUnsub = null; });
   updateMsgBadge();
+}
+
+/* ---------- v57.12: AVACS incoming-PM green popup (video 18) ----------
+   When a private message arrives, AVACS shows a GREEN popup over the
+   room — "{sender} — {message}" with Reply / About user. Ours only
+   showed a badge until now. One latest-message listener per private
+   chat (orderBy createdAt desc, limit 1) notices a new PM at once.
+   "New" is decided two ways so the unread backlog NEVER pops up on
+   login: (1) dmPopupSince — the ms time the system was armed at
+   login; a message created at/before it already existed when I logged
+   in; (2) dmPopupSeen — the latest message id already processed per
+   chat, so a snapshot re-fire never re-pops the same message. */
+function dmPopupArm() {
+  state.dmPopupSince = Date.now();
+  state.dmPopupSeen = {};
+  dmPopupDisarmListeners(); // drop any listeners from a previous login
+}
+function dmPopupDisarmListeners() {
+  for (const unsub of Object.values(state.dmPopupUnsubs || {})) { try { unsub(); } catch (_) {} }
+  state.dmPopupUnsubs = {};
+}
+function dmPopupDisarm() { dmPopupDisarmListeners(); state.dmPopupSeen = {}; state.dmPopupSince = 0; }
+/* Keep one latest-message listener per chat I am in. Called from the
+   chat-list snapshot: a new chat (someone DMs me for the first time)
+   gets a listener; a chat that vanished loses its listener. */
+function subscribeDmPopupChats(snap) {
+  if (!state.user || !snap) return;
+  const live = new Set();
+  snap.forEach(d => {
+    const chatId = d.id;
+    live.add(chatId);
+    if (state.dmPopupUnsubs[chatId]) return; // already listening
+    state.dmPopupUnsubs[chatId] = onSnapshot(
+      query(collection(db, "privateChats", chatId, "messages"), orderBy("createdAt", "desc"), limit(1)),
+      (msnap) => { if (!msnap.empty) dmPopupOnLatest(chatId, msnap.docs[0]); },
+      (err) => { console.error("dm popup listener:", err); delete state.dmPopupUnsubs[chatId]; });
+  });
+  for (const chatId of Object.keys(state.dmPopupUnsubs)) {
+    if (!live.has(chatId)) { try { state.dmPopupUnsubs[chatId](); } catch (_) {} delete state.dmPopupUnsubs[chatId]; delete state.dmPopupSeen[chatId]; }
+  }
+}
+/* A per-chat latest-message snapshot arrived. Pure decision (the
+   async guards live in maybePopupIncomingPm): skip if already
+   processed, if it is my own message, or if it predates the arming
+   time (backlog from before login). The id is marked seen even when a
+   guard below skips the popup — a message is never re-popped. */
+function dmPopupOnLatest(chatId, docSnap) {
+  const m = docSnap.data ? docSnap.data() : docSnap;
+  const id = docSnap.id;
+  if (!m || !id) return;
+  if (state.dmPopupSeen[chatId] === id) return;
+  state.dmPopupSeen[chatId] = id;
+  if (!state.user) return;
+  if (m.senderId === state.user.uid) return;
+  if (tsMs(m.createdAt) <= state.dmPopupSince) return;
+  maybePopupIncomingPm(chatId, { id, chatId, peerId: m.senderId, ...m });
+}
+/* Show the green popup for a new incoming PM, unless a guard says not
+   to: I ignored the sender; the sender's contacts-only PM filter
+   blocks my reply; or I am already looking at that DM thread / its
+   composer (the message shows there live). Several PMs arriving at
+   once show only the latest — openDmMessageView updates an open
+   popup in place instead of stacking another one. */
+async function maybePopupIncomingPm(chatId, m) {
+  if (!state.user) return;
+  const senderId = m.senderId;
+  if (!senderId || senderId === state.user.uid) return;
+  if (await isIgnoredBy(state.user.uid, senderId)) return;
+  const sender = state.usersById[senderId];
+  if (sender && !(await pmAllows(sender))) return;
+  if (state.dmPeer && state.dmPeer.uid === senderId && !$("dmModal").hidden) return;
+  if (state.dmComposePeer && state.dmComposePeer.uid === senderId && !$("dmComposeModal").hidden) return;
+  openDmMessageView("incoming", m);
 }
 
 /* ============================================================
