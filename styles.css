@@ -706,7 +706,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    "Country/region") still fit on one line at 16px. */
 #searchProfileModal { max-width: 280px; }
 #roomMoreModal { max-width: 250px; }
-#aboutUserModal, #personalInfoModal, #roomAboutModal, #roomWhoModal { max-width: 320px; }
+#aboutUserModal, #personalInfoModal, #roomAboutModal, #roomWhoModal, #myProfileModal { max-width: 320px; }
 #communityMenuModal { max-width: 280px; }
 /* v57.2 — menu/table dialogs have a light-grey body (#DEDEDE,
    sampled from the AVACS Chat menu / About user / More frames),
@@ -1050,13 +1050,6 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   margin: 0 -16px 12px; padding: 4px 16px; border-radius: 22px 22px 0 0; line-height: 1.15;
   background: linear-gradient(#d5d6ff 0%, #c1c2fb 55%, #8485c5 100%);
 }
-/* v55: the Chat menu shows the user's name under the "Chat menu"
-   title (avatar + crown + name + country, like the old title). */
-.chat-menu-user {
-  font-size: 17px; font-weight: 700; text-align: center;
-  margin: -4px 0 10px; line-height: 1.4;
-}
-.chat-menu-user svg { vertical-align: -2px; }
 /* Silver pills hanging half below the card's bottom edge, like
    the smiley picker's Insert / Close all. v57.2: -40px (was -30px)
    so the pills hang ~20px below the edge — half the 43px pill —
