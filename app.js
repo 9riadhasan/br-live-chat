@@ -1,7 +1,7 @@
 /* ============================================================
    BR Live Chat — app.js
    Firebase v10 (modular) via CDN. Real-time chat backed by
-   Firestore + Firebase Auth + Firebase Storage.
+   Firestore + Firebase Auth.
    No fake users, no hardcoded messages: everything comes from
    Firestore after real registration.
    ============================================================ */
@@ -18,9 +18,6 @@ import {
   serverTimestamp, runTransaction, increment, Timestamp,
   getCountFromServer, arrayUnion, arrayRemove
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {
-  getStorage, ref, uploadBytes, getDownloadURL
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 
 /* ---------- Firebase config ----------
    Fill these from your Firebase console (Project settings > Your apps).
@@ -38,7 +35,6 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-const storage = getStorage(app);
 
 /* ---------- v48: the six built-in rooms are GONE ----------
    Riad: delete all existing rooms; only ONE room remains — the
@@ -549,8 +545,6 @@ function requireLogin() {
    collection (doc id = lowercase name). One name = one account.
    Passwords live only in Firebase Auth (hashed) — never in Firestore. */
 const USER_ID_BASE = 0; // first registered user gets ID 1, then 2, 3, ...
-const AVATAR_PRESETS = ["Felix", "Aneka", "Jasper", "Molly", "Oliver", "Luna", "Max", "Zoe"];
-const presetAvatarUrl = (seed) => `https://api.dicebear.com/9.x/adventurer/svg?seed=${encodeURIComponent(seed)}`;
 
 async function assignBrId() {
   // Sequential numeric User IDs: 1, 2, 3, ...
@@ -790,12 +784,13 @@ onAuthStateChanged(auth, async (user) => {
   hideSplash();
   state.user = user;
   if (!user) { await enterGuestMode(); return; }
-  // Right after registration the profile-setup screen runs first.
-  // The profile doc is only created by register() AFTER this listener
-  // fires — so a missing profile here is EXPECTED, not an error.
-  // Never sign out while setup runs, or register() loses its session
+  // v57.8: while register() runs, the profile doc does not exist yet
+  // (it is created by register() AFTER the Auth user) — so a missing
+  // profile here is EXPECTED, not an error. confirmYes sets
+  // deferEnterApp while register() runs and enters the app itself
+  // afterwards; never sign out here, or register() loses its session
   // and every Firestore write is refused (permission-denied).
-  if (state.deferEnterApp) return; // the profile-setup screen runs first; enterApp follows after register() finishes
+  if (state.deferEnterApp) return; // registration in flight; confirmYes enters the app after register() returns
   state.profile = await loadProfile(user.uid);
   if (!state.profile) { // auth exists but no profile doc (shouldn't happen)
     $("authError").textContent = "Profile not found. Please register again.";
@@ -891,13 +886,16 @@ async function enterGuestMode() {
 }
 
 /* ---------- Auth form wiring: classic AVACS CONNECT ---------- */
-state.deferEnterApp = false;   // true while the one-time profile setup runs
+// v57.8: true ONLY while register() runs — the auth-state listener
+// must not auto-enter before register() creates the profile doc.
+// There is no setup screen any more (registration goes straight
+// into the app + Profile dialog); confirmYes clears this flag itself.
+state.deferEnterApp = false;
 state.pendingConnect = null;   // { nickname, password } waiting on the confirm
 
 function showAuthForm(id) {
-  ["connectForm", "profileSetupForm"].forEach(f => $(f).hidden = f !== id);
-  // The X closes the login popup (guest mode) — but never during
-  // profile setup, where closing would strand the account.
+  $("connectForm").hidden = id !== "connectForm";
+  // The X closes the login popup (guest mode).
   $("authClose").hidden = id !== "connectForm";
   hideAuthMsg(); setAuthLoading(null);
 }
@@ -1001,6 +999,16 @@ $("connectForm").addEventListener("submit", async (e) => {
     showAuthError("Login failed: " + friendlyAuthError(err));
   }
 });
+// v57.8: after a successful registration, enter the app at once and
+// open the Profile dialog on top — AVACS takes a new user straight
+// into their profile (Riad 2026-12-10). No setup form, no captcha;
+// register() already wrote sensible defaults and every field is
+// editable from the Profile table. Existing-user login does NOT
+// open the Profile — this auto-open is registration-only.
+async function enterAfterRegistration() {
+  await enterApp();
+  openMyProfile();
+}
 // v37: YES on "New user?" creates the account DIRECTLY with the
 // nick + password already typed in the Registration popup — no separate
 // "Create account" form. The claim check already ran in the connectForm
@@ -1013,11 +1021,12 @@ $("confirmYes").addEventListener("click", async () => {
   try {
     if (!nickname || !password) throw { code: "bad-name" };
     await setPersistence(auth, browserLocalPersistence);
-    state.deferEnterApp = true; // profile setup runs before entering the app
+    state.deferEnterApp = true; // register() in flight — the auth listener must not auto-enter yet
     const profile = await register(nickname, password);
     state.profile = profile;
     setAuthLoading(null);
-    showProfileSetup();
+    state.deferEnterApp = false;
+    await enterAfterRegistration(); // v57.8: straight into the room + Profile dialog (AVACS)
     toast("Welcome! Your account has been created.");
   } catch (err) {
     state.deferEnterApp = false;
@@ -1072,57 +1081,6 @@ $("invalidPwForgot").addEventListener("click", async () => {
   showAuthInfo(FORGOT_PW_INFO);
 });
 
-let setupAvatar = "";
-function showProfileSetup() {
-  const p = state.profile || {};
-  setupAvatar = presetAvatarUrl(AVATAR_PRESETS[0]);
-  $("avatarPick").innerHTML = AVATAR_PRESETS.map((s, i) =>
-    `<img src="${presetAvatarUrl(s)}" data-seed="${s}" class="${i === 0 ? "selected" : ""}" alt="avatar">`).join("");
-  $("avatarPick").querySelectorAll("img").forEach(img => img.addEventListener("click", () => {
-    $("avatarPick").querySelectorAll("img").forEach(x => x.classList.remove("selected"));
-    img.classList.add("selected"); setupAvatar = presetAvatarUrl(img.dataset.seed);
-  }));
-  $("setupColor").value = p.color || "#d6336c";
-  $("setupCountry").value = p.country || "Bangladesh";
-  $("setupGender").value = p.gender || "";
-  $("setupAge").value = p.age ?? "";
-  $("setupCity").value = p.city || "";
-  $("setupStatus").value = p.status || "online";
-  $("setupBio").value = p.bio || "";
-  $("setupAvatarFile").value = "";
-  showAuthForm("profileSetupForm");
-}
-$("profileSetupForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const updates = {
-    avatarUrl: setupAvatar, color: $("setupColor").value,
-    country: $("setupCountry").value, gender: $("setupGender").value || "",
-    age: parseAge($("setupAge").value), city: $("setupCity").value.trim(),
-    status: $("setupStatus").value, bio: $("setupBio").value.trim()
-  };
-  const file = $("setupAvatarFile").files[0];
-  setAuthLoading("Saving profile...");
-  try {
-    if (file) {
-      try {
-        const snap = await uploadBytes(ref(storage, `avatars/${state.user.uid}/${Date.now()}_${file.name}`), file);
-        updates.avatarUrl = await getDownloadURL(snap.ref);
-      } catch (_) { toast("Photo upload failed — it will work once Storage is enabled. An avatar was used instead."); }
-    }
-    await updateDoc(doc(db, "users", state.user.uid), updates);
-    state.profile = { ...state.profile, ...updates };
-    state.deferEnterApp = false;
-    setAuthLoading(null);
-    await enterApp();
-  } catch (err) {
-    setAuthLoading(null);
-    showAuthError("Profile could not be saved: " + friendlyAuthError(err));
-  }
-});
-$("skipSetup").addEventListener("click", async () => {
-  state.deferEnterApp = false;
-  await enterApp();
-});
 function friendlyAuthError(err) {
   const map = {
     "bad-name": "Name must be 3-20 characters, without @ or /.",
@@ -1150,7 +1108,8 @@ function friendlyAuthError(err) {
    "online"; AVACS's own profile has no status editor either). `age`
    stays editable: the Personal editor's birthday save computes it
    (see ageFromBirthday, by the birthday handler). The registration
-   setup form (profileSetupForm) still collects age/status/bio. */
+   setup form is gone (v57.8 — AVACS takes a new user straight into
+   the Profile dialog, where every field is editable). */
 
 /* ============================================================
    v45 — AVACS Settings table (video 7).
@@ -3379,10 +3338,10 @@ function parseAge(v) {
   return Math.min(120, Math.max(1, n));
 }
 /* A "photo" in AVACS is a photo the user uploaded themself. Our
-   users get a generated DiceBear avatar at setup — that is NOT a
-   photo; a real photo would be a Storage upload (none exists yet,
-   Storage is off). So "With photo" honestly returns nobody today,
-   and "Without photo" returns everyone. */
+   users get no photo at registration (v57.8 removed the setup
+   form's DiceBear avatar); a real photo would be a Storage upload
+   (none exists yet, Storage is off). So "With photo" honestly
+   returns nobody today, and "Without photo" returns everyone. */
 function hasPhoto(u) { return !!(u.avatarUrl && !u.avatarUrl.includes("dicebear.com")); }
 
 const searchState = {
