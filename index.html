@@ -4,7 +4,25 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=57.8">
+<!-- v57.9 FIRST-PAINT FIX: inline critical splash CSS so the very first
+     paint is the orange splash, not a blank white/black page while the
+     85 KB styles.css + app.js load (Riad 2026-12-10: a blank page came
+     up on cold start). This is a first-paint duplicate only — the full
+     rules still live in styles.css, which comes later and wins on any
+     conflict. The logo itself is NOT inlined (keeps loading via
+     <img src="logo.svg">); the orange background + status bar show
+     immediately. Splash hide timing is unchanged (2.5s fallback). -->
+<style>
+  html, body { background: #f65800; margin: 0; padding: 0; }
+  .splash { position: fixed; inset: 0; z-index: 400; background: #f65800; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .splash-logo { width: min(120px, 32vw); height: auto; }
+  .splash-status { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); width: min(320px, 84vw); background: #fff; border-radius: 20px; padding: 10px 16px; font-weight: 700; font-size: 15px; color: #111; text-align: center; }
+  .splash-status-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 22%; background: #1971c2; opacity: .85; }
+  .splash-status-text { position: relative; }
+  .splash.hide { opacity: 0; pointer-events: none; }
+  .splash[hidden] { display: none; }
+</style>
+<link rel="stylesheet" href="styles.css?v=57.9">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -67,8 +85,14 @@
     <div id="tipBubble" class="tip-bubble" aria-hidden="true"><span class="tip-tail"></span><span id="tipBubbleText"></span></div>
   </nav>
 
-<!-- ================= AUTH VIEW (classic AVACS CONNECT) ================= -->
-<main id="authView" class="view">
+<!-- ================= AUTH VIEW (classic AVACS CONNECT) =================
+     v57.9: hidden by default — the login form must NEVER flash on
+     startup for a user with a saved session. It only appears when JS
+     explicitly calls openAuthOverlay() (no session → enterGuestMode,
+     or requireLogin() when a guest tries an action that needs login).
+     onAuthStateChanged always fires once on init, so the no-session
+     case still opens the login. -->
+<main id="authView" class="view" hidden>
   <div class="auth-card compact">
     <button id="authClose" class="auth-close" aria-label="Close">✕</button>
 
@@ -964,6 +988,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57.8"></script>
+<script type="module" src="app.js?v=57.9"></script>
 </body>
 </html>
