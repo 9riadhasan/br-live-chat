@@ -22,7 +22,7 @@
   .splash.hide { opacity: 0; pointer-events: none; }
   .splash[hidden] { display: none; }
 </style>
-<link rel="stylesheet" href="styles.css?v=57.10">
+<link rel="stylesheet" href="styles.css?v=57.11">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -611,6 +611,17 @@
     </div>
   </div>
 
+  <!-- v57.11: "Choose action" for a tapped "[moved to room 'X']" log
+       line (AVACS video 17) — Go to room / About room / Menu + OK. -->
+  <div id="movedRoomModal" class="modal lav-modal grey-body" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3>Choose action</h3>
+    <div id="movedRoomOptions" class="search-opt-list"></div>
+    <div class="modal-actions hang-actions">
+      <button id="movedRoomOkBtn" class="pill-btn">OK</button>
+    </div>
+  </div>
+
   <!-- v48: "About room" (video 9) — lavender header, two-column table
        (grey label / pale-yellow value, like the Profile table), "More"
        pill. NO "Vote!" — it comes with the Rating system. -->
@@ -986,6 +997,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57.10"></script>
+<script type="module" src="app.js?v=57.11"></script>
 </body>
 </html>
