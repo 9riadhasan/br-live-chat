@@ -776,6 +776,16 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .dm-log .bubble.pm-black span { color: #fff !important; }
 .dm-log .bubble.pm-black .time { color: #bbb; }
 #dmViewText.pm-black { background: #000; color: #fff; }
+/* v57.12 — AVACS green PM popup (video 18, frame 21: dark green name
+   bar ~#305000, light green body ~#70a040, dark green Reply / About
+   user pills). The same popup is the message view from the Incoming /
+   Outgoing boxes and the Messages history list. The :not(.pm-black)
+   keeps the bought v54 black PM colour winning over the green body. */
+#dmViewModal.dm-popup { background: linear-gradient(#8abd4e 0%, #71a63c 100%); border-color: #4a7d1e; }
+#dmViewModal.dm-popup h3 { background: linear-gradient(#3f8a00 0%, #2e6400 100%); color: #fff; justify-content: flex-start; padding-left: 16px; }
+#dmViewModal.dm-popup #dmViewText:not(.pm-black) { background: transparent; border: none; color: #111; text-align: center; min-height: 0; }
+#dmViewModal.dm-popup .pill-btn { background: linear-gradient(#3f8a00 0%, #2e6400 100%); color: #fff; border-color: #245200; }
+#dmViewModal.dm-popup .modal-close { background: radial-gradient(circle at 35% 30%, #8bc34a 0%, #5da130 55%, #3f7d12 100%); color: #111; border-color: #2e6400; }
 
 .toast {
   position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
@@ -1557,6 +1567,20 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   font-size: 13px; color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   max-width: 130px; grid-column: 1 / -1; margin-top: -4px;
 }
+/* v57.12: AVACS Messages history rows are ONE line — name | preview |
+   date — plain rows, no card/border (Riad 2026-12-10: our two-line
+   carded rows did not match AVACS). The preview truncates in the
+   middle column like AVACS ("Kicked you fro..."). */
+#pmHistoryList li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  border: none; border-radius: 0; margin-bottom: 0; padding: 7px 10px;
+}
+#pmHistoryList .uname { color: #222; font-size: 16px; }
+#pmHistoryList .cb-preview {
+  grid-column: auto; margin-top: 0; max-width: none;
+  font-size: 15px; color: #222; font-weight: 600;
+}
+#pmHistoryList .cb-date { font-size: 15px; }
 /* DM message view: the message text on white, roomy like AVACS. */
 .cb-view-text {
   background: #fff; border: 1px solid #e3e3e3; border-radius: 8px;
