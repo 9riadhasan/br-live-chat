@@ -22,7 +22,7 @@
   .splash.hide { opacity: 0; pointer-events: none; }
   .splash[hidden] { display: none; }
 </style>
-<link rel="stylesheet" href="styles.css?v=57.12">
+<link rel="stylesheet" href="styles.css?v=57.15">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -307,12 +307,12 @@
        Who have access, Invite to room, Add/remove ignore.
        (v55.2: Transfer from purse removed — Riad says LATER. Choose button removed — AVACS has only Apply + Who in room.) Direct-tap opens an item; Apply
        runs the selected item; "Who in room" opens the room's
-       online list. (v57.3: NO name line above the menu — AVACS goes
-       straight from the "Chat menu" header to "Private message";
-       Riad 2026-12-10.) -->
+       online list. (v57.15: header shows the target user AVACS-style
+       — gender icon + "Nick: COUNTRY", e.g. "Book-Keeper: BANGLADESH";
+       restores the name line wrongly removed in v57.3 — Riad 2026-12-10.) -->
   <div id="searchProfileModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
-    <h3>Chat menu</h3>
+    <h3 id="searchProfileTitle">Chat menu</h3>
     <ul id="searchProfileMenu" class="search-profile-menu"></ul>
     <div class="modal-actions hang-actions">
       <button id="searchProfileApplyBtn" class="pill-btn">Apply</button>
@@ -1015,6 +1015,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57.12"></script>
+<script type="module" src="app.js?v=57.15"></script>
 </body>
 </html>
