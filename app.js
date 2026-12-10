@@ -410,7 +410,6 @@ function showView(name) {
   if (name === "admin") renderAdmin();
   if (name === "leaderboard") renderLeaderboard();
   if (name === "messages") renderDmList();
-  if (name === "profile") renderProfilePanel();
   if (name === "rooms") renderRoomsPanel(); // v48: the Chat rooms panel re-renders its live values on open
   if (name === "settings") renderSettingsTable(); // v45: the Settings table re-renders its live values on open
   if (name === "purse") renderPurseMenu(); // v54: the Purse menu re-renders its live values (balance) on open
@@ -2621,6 +2620,15 @@ function openCommunityMenu() {
   openModal("communityMenuModal");
   markLive(document.querySelector('.tool-btn[data-view="community"]'));
 }
+/* v57.3: AVACS own Profile is ONLY the compact table dialog — the
+   panel view ("My Profile" wrapper + empty space) is gone (Riad
+   2026-12-10). The toolbar Profile button opens this modal; the
+   table + editors work exactly as before. */
+function openMyProfile() {
+  renderProfilePanel();
+  openModal("myProfileModal");
+  markLive(document.querySelector('.tool-btn[data-view="profile"]'));
+}
 function renderCommunityMenu() {
   $("communityMenuOptions").innerHTML = COMMUNITY_MENU.map(m => `
     <button type="button" class="search-opt ${state.communitySel === m.id ? "selected" : ""}" data-act="${m.id}">${esc(m.label)}</button>`).join("");
@@ -3526,9 +3534,8 @@ function searchProfileActionLabel(a, u) {
 function openSearchProfile(u) {
   searchState.profileUid = u.uid;
   searchState.profileAction = "dm";
-  const sym = u.gender === "male" ? "♂ " : u.gender === "female" ? "♀ " : "";
-  const country = u.country ? ": " + String(u.country).toUpperCase() : "";
-  $("searchProfileTitle").innerHTML = `${sym}${avatarSvg(u)}${crownSvg(u)}${esc(u.nickname)}${esc(country)}`;
+  // v57.3: NO name line above the menu — AVACS goes straight from
+  // the "Chat menu" header to "Private message" (Riad 2026-12-10).
   renderSearchProfileMenu(u);
   openModal("searchProfileModal", { stack: true });
 }
@@ -4605,7 +4612,8 @@ $("profileTable").addEventListener("click", (e) => {
   if (!row || !state.user) return;
   openProfileEditor(row.dataset.field);
 });
-$("profileTableClose").addEventListener("click", hidePanel);
+// v57.3: the panel-profile X is gone — the Profile dialog's own
+// .modal-close (data-close) closes it via closeTopModal.
 function openProfileEditor(field) {
   if (!state.user || state.guest) return requireLogin();
   if (field === "nick") editNick();
@@ -5614,6 +5622,10 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   // profile, settings and admin need an account.
   if (state.guest && ["profile", "settings", "admin"].includes(btn.dataset.view)) return requireLogin();
   if (btn.dataset.view === "admin" && state.profile?.role !== "admin") return toast("Admins only.");
+  // v57.3: the Profile button opens the compact Profile dialog (not a
+  // panel view) — Riad 2026-12-10. (The guest guard above already
+  // blocks guests from Profile.)
+  if (btn.dataset.view === "profile") { openMyProfile(); return; }
   // On phones the panel is a drawer: tapping the open view's button again closes it.
   if (window.innerWidth <= 900 && btn.classList.contains("active") && !$("panel").hasAttribute("hidden-panel")) {
     hidePanel();
