@@ -1061,6 +1061,11 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   margin: 0 -16px 12px; padding: 4px 16px; border-radius: 22px 22px 0 0; line-height: 1.15;
   background: linear-gradient(#d5d6ff 0%, #c1c2fb 55%, #8485c5 100%);
 }
+/* v57.15: Chat menu header gender icon — AVACS blue ♂ / pink ♀, like
+   "Riad: BANGLADESH" / "d: IRAN" in the videos. */
+.cm-title-gender { font-size: 20px; line-height: 1; }
+.cm-title-gender.male { color: #2b7de9; }
+.cm-title-gender.female { color: #e83e8c; }
 /* Silver pills hanging half below the card's bottom edge, like
    the smiley picker's Insert / Close all. v57.2: -40px (was -30px)
    so the pills hang ~20px below the edge — half the 43px pill —
