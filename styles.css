@@ -583,7 +583,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Glossy lavender title pill ("Registration") overlapping the top edge
    of the card, exactly like the classic AVACS popup in the reference. */
 .auth-titlebar {
-  background: linear-gradient(#d2d2fb 0%, #b0b0f6 40%, #8a8af2 100%);
+  background: linear-gradient(#d5d6ff 0%, #c1c2fb 55%, #8485c5 100%);
   color: #fff; font-size: 20px; font-weight: 800; text-align: center;
   padding: 8px 16px; border-radius: 24px; margin: -18px 4px 14px;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -2px 4px rgba(0, 0, 0, .12), 0 3px 6px rgba(0, 0, 0, .25);
@@ -640,7 +640,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   margin-bottom: -9px; position: relative; z-index: 1;
 }
 .pill-label.lav, .field:focus-within .pill-label {
-  background: linear-gradient(#cfcffb 0%, #a8a8f5 55%, #8383f1 100%);
+  background: linear-gradient(#d5d6ff 0%, #c1c2fb 55%, #8485c5 100%);
   color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .3); border-color: #7a7ae0;
 }
 #connectForm input[type="text"], #connectForm input[type="password"] {
@@ -677,11 +677,17 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* ---------- Modals ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; background: transparent; z-index: 300;
-  display: flex; justify-content: center; align-items: center; padding: 16px;
+  display: grid; place-items: center; padding: 16px;
   /* No dark dim here either: popups float over the live beige chat,
      like the reference. Clicks outside a popup reach the chat. */
   pointer-events: none;
 }
+/* v57.1 (Riad 2026-12-09): stacked dialogs share ONE centred cell
+   (grid-area 1/1), so a new dialog opens ON TOP of the one below,
+   like AVACS. The old flex ROW laid them SIDE BY SIDE — e.g. the
+   Rating dialog next to the Community menu, both cut off at the
+   screen edges. */
+.modal-backdrop > .modal { grid-area: 1 / 1; }
 /* z-index 300 sits ABOVE the auth overlay (200), so the "New user?" and
    "Invalid password" popups appear above the login popup. */
 .modal {
@@ -692,17 +698,42 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   max-height: 90vh; overflow-y: auto; pointer-events: auto;
 }
 .modal.wide { max-width: 560px; }
+/* v57.2 — AVACS dialog widths, measured from Riad's videos
+   (720px frames, DPR ~1.92): Chat menu ~242px, More actions
+   ~207px, About user ~295px, Community ~245px. Ours were all
+   358px (max-width 380px). These are set a touch wider than the
+   AVACS numbers so long labels ("Invite to 'Community room'",
+   "Country/region") still fit on one line at 16px. */
+#searchProfileModal { max-width: 280px; }
+#roomMoreModal { max-width: 250px; }
+#aboutUserModal, #personalInfoModal, #roomAboutModal, #roomWhoModal { max-width: 320px; }
+#communityMenuModal { max-width: 280px; }
+/* v57.2 — menu/table dialogs have a light-grey body (#DEDEDE,
+   sampled from the AVACS Chat menu / About user / More frames),
+   not white. Message dialogs (.modal.center, .avacs-dialog) stay
+   white — AVACS "Can't send" is white. */
+.modal.grey-body { background: #dedede; }
+/* v57.2 — the About user table's first row is selected on open,
+   like AVACS (video 13: the Nick row is blue). Two-tone like
+   AVACS: the label cell takes the full periwinkle gradient, the
+   value cell a lighter lavender. */
+.rt-row.selected .rt-label {
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff;
+}
+.rt-row.selected .rt-value {
+  background: linear-gradient(#d7d5ff 0%, #9c9fe4 100%); color: #fff;
+}
 .modal-close {
   position: absolute; top: -14px; right: -10px; z-index: 3;
   border: 1px solid #9a9a9a;
   background: radial-gradient(circle at 35% 30%, #ffffff 0%, #e6e6e6 50%, #c2c2c2 100%);
-  font-size: 16px; width: 34px; height: 34px; border-radius: 50%; color: #333; line-height: 1;
+  font-size: 18px; width: 38px; height: 38px; border-radius: 50%; color: #333; line-height: 1;
   box-shadow: inset 0 2px 2px #fff, 0 2px 6px rgba(0, 0, 0, .4); cursor: pointer;
 }
 .modal-close:hover { filter: brightness(1.06); }
 .modal h3 {
-  margin: -18px 8px 14px; padding: 9px 16px;
-  background: linear-gradient(#d2d2fb 0%, #b0b0f6 40%, #8a8af2 100%); color: #fff;
+  margin: 2px 8px 10px; padding: 4px 16px; line-height: 1.15;
+  background: linear-gradient(#d5d6ff 0%, #c1c2fb 55%, #8485c5 100%); color: #fff;
   font-size: 19px; font-weight: 800; border-radius: 22px; text-align: center;
   display: flex; align-items: center; justify-content: center; gap: 8px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, .3);
@@ -717,8 +748,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .modal.center h3 { font-size: 17px; line-height: 1.35; }
 .modal.center p { text-align: center; font-weight: 700; font-size: 14px; line-height: 1.5; color: #222; }
 .modal.center p.muted { font-weight: 500; font-size: 14px; color: #777; }
-.modal.center .modal-actions { margin: 14px -4px -30px; }
-.modal.center .modal-actions .pill-btn { flex: 1; font-size: 14px; }
+.modal.center .modal-actions { margin: 14px -4px -36px; }
+.modal.center .modal-actions .pill-btn { flex: 1; font-size: 16px; }
 /* Profile modal: the nickname keeps its own colour on a plain heading. */
 #profileModal h3 { background: none; box-shadow: none; text-shadow: none; margin: 0 0 12px; padding: 0; border-radius: 0; }
 .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
@@ -803,7 +834,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   .composer { padding: 8px; gap: 5px; }
   .composer .primary-btn { padding: 9px 13px; font-size: 14px; }
   .icon-btn { padding: 6px 8px; }
-  .modal { padding: 20px 16px; }
+  /* v57.2: 4px top — the header pill/bar sits just inside the
+     dialog's top edge like AVACS (the old 20px left a white gap
+     above the header once the pill stopped overlapping the edge). */
+  .modal { padding: 4px 16px 20px; }
   .dm-log { height: 280px; }
 }
 /* Very narrow phones: shrink the whole toolbar row so 8 balls +
@@ -1013,8 +1047,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* Lavender full-width header bar (smiley-picker style) for the
    search modals, instead of the base .modal h3 pill. */
 .lav-modal h3 {
-  margin: 0 -20px 12px; padding: 12px 16px; border-radius: 22px 22px 0 0;
-  background: linear-gradient(#d4d5fe 0%, #a9a8f5 55%, #8f89c5 100%);
+  margin: 0 -16px 12px; padding: 4px 16px; border-radius: 22px 22px 0 0; line-height: 1.15;
+  background: linear-gradient(#d5d6ff 0%, #c1c2fb 55%, #8485c5 100%);
 }
 /* v55: the Chat menu shows the user's name under the "Chat menu"
    title (avatar + crown + name + country, like the old title). */
@@ -1024,37 +1058,39 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .chat-menu-user svg { vertical-align: -2px; }
 /* Silver pills hanging half below the card's bottom edge, like
-   the smiley picker's Insert / Close all. */
-.hang-actions { margin: 14px -4px -30px; }
-.hang-actions .pill-btn { flex: 1; font-size: 14px; }
+   the smiley picker's Insert / Close all. v57.2: -40px (was -30px)
+   so the pills hang ~20px below the edge — half the 43px pill —
+   like AVACS (measured: buttons hang half below the dialog). */
+.hang-actions { margin: 14px -4px -40px; }
+.hang-actions .pill-btn { flex: 1; font-size: 16px; }
 /* "Search by" options — one row per option; the selected row is
    blue with white bold text, like the AVACS popup. */
-.search-opt-list { display: flex; flex-direction: column; gap: 6px; }
+.search-opt-list { display: flex; flex-direction: column; gap: 2px; }
 .search-opt {
-  width: 100%; text-align: left; padding: 11px 14px;
+  width: 100%; text-align: left; padding: 3px 14px;
   background: #f2f2f2; border: 1px solid #d5d5d5; border-radius: 10px;
-  font-size: 15px; font-weight: 700; color: #222; cursor: pointer;
+  font-size: 16px; font-weight: 700; color: #222; cursor: pointer;
 }
 .search-opt.selected {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-color: #1e4fa8;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff; border-color: #4a4ab0;
 }
 /* Search form rows — two columns: grey label / pale-yellow value;
    the selected row is blue across both columns. */
-.search-form { display: flex; flex-direction: column; gap: 4px; }
+.search-form { display: flex; flex-direction: column; gap: 2px; }
 .search-form-row {
   display: grid; grid-template-columns: 42% 58%;
   padding: 0; background: none; border: 1px solid #d5d5d5; border-radius: 8px;
   overflow: hidden; cursor: pointer; text-align: left;
 }
 .search-form-row .sf-label {
-  background: #e9e9e9; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #333;
+  background: #dfdfdf; padding: 3px 12px; font-weight: 700; font-size: 16px; color: #333;
 }
 .search-form-row .sf-value {
-  background: #fffde7; padding: 10px 12px; font-weight: 600; font-size: 14px; color: #222;
+  background: #fcfcdf; padding: 3px 12px; font-weight: 600; font-size: 16px; color: #222;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
 }
 .search-form-row.selected .sf-label, .search-form-row.selected .sf-value {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff;
 }
 /* Search results — header row: nick filter | age filter | count
    (blue gradient pills like AVACS); rows: nick | age | city. */
@@ -1062,7 +1098,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
   display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin-bottom: 8px;
 }
 .search-results-head span {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff;
   font-weight: 800; font-size: 14px; text-align: center;
   padding: 7px 12px; border-radius: 8px; min-width: 44px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1094,36 +1130,36 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    (AVACS size, 18px), and thin gold dividers between item groups. */
 .search-profile-menu { list-style: none; }
 .search-profile-menu li {
-  padding: 10px 12px; border-bottom: 1px solid #eee; font-size: 16px; font-weight: 700; color: #222;
+  padding: 3px 12px; border-bottom: 1px solid #eee; font-size: 16px; font-weight: 700; color: #222;
 }
 .search-profile-menu li:last-child { border-bottom: none; }
 .search-profile-menu li.action { cursor: pointer; }
 .search-profile-menu li.action:hover { background: #f0f0f0; }
 .search-profile-menu li.action.selected {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-radius: 8px;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff; border-radius: 8px;
 }
 .search-profile-menu li.action .cm-icon { width: 18px; height: 18px; vertical-align: -3px; margin-right: 6px; }
 .search-profile-menu li.group-end { border-bottom: 1.5px solid #d8a24a; }
 /* v55.2: AVACS Rating dialog table — grey label / pale-yellow
    value, same two-column look as the search form rows. */
-.rating-table { display: flex; flex-direction: column; gap: 4px; }
+.rating-table { display: flex; flex-direction: column; gap: 2px; }
 .rt-row {
   display: grid; grid-template-columns: 54% 46%;
   border: 1px solid #d5d5d5; border-radius: 8px; overflow: hidden;
 }
-.rt-label { background: #e9e9e9; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #333; }
-.rt-value { background: #fffde7; padding: 10px 12px; font-weight: 700; font-size: 14px; color: #222; text-align: center; }
+.rt-label { background: #dfdfdf; padding: 3px 12px; font-weight: 700; font-size: 16px; color: #333; }
+.rt-value { background: #fcfcdf; padding: 3px 12px; font-weight: 700; font-size: 16px; color: #222; text-align: center; }
 /* v56 — AVACS "Users in room" rows (video 13): gender icon + name
    on the left, Country + City on the right; the selected row is
    the purple/blue gradient with white text. */
 .who-list { list-style: none; }
 .who-row {
   display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px;
-  padding: 10px 12px; border-bottom: 1px solid #d5d5d5; cursor: pointer;
+  padding: 3px 12px; border-bottom: 1px solid #d5d5d5; cursor: pointer;
   font-size: 16px; font-weight: 700; color: #222;
 }
 .who-row:last-child { border-bottom: none; }
-.who-row.selected { background: linear-gradient(#7d8df0, #5b6ee0); color: #fff; }
+.who-row.selected { background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff; }
 .who-row.selected .who-name, .who-row.selected .who-loc, .who-row.selected .who-gender { color: #fff; }
 .who-name { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* v56.1: the nick is a real span (not a bare text node inside the
@@ -1137,10 +1173,23 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 /* v56: the new dialogs' action buttons carry long AVACS labels
    ("Set to read-only", "Add/remove ignore", "More about user") —
    widen them past the 33% hanging-pill width so each label fits
-   on one line, like AVACS (frame_4: wide grey pills). */
+   on one line, like AVACS (frame_4: wide grey pills). v57.2: 48%
+   + 13px + 8px gap — measured: "Add/remove ignore" is 118px at
+   13px bold, so 48% of the 296px row (142px) fits it with 4px to
+   spare; 14px (128px text) would not fit. */
 #roomWhoModal .hang-actions .pill-btn,
 #aboutUserModal .hang-actions .pill-btn,
-#personalInfoModal .hang-actions .pill-btn { width: 45%; font-size: 13px; }
+#personalInfoModal .hang-actions .pill-btn { width: 48%; font-size: 13px; padding: 12px 8px; }
+#roomWhoModal .hang-actions,
+#aboutUserModal .hang-actions,
+#personalInfoModal .hang-actions { gap: 8px; }
+/* v57.2: the Settings panel's two pills ("Main menu" is 68px at
+   16px bold) also need past the 33% width — the panel row is
+   narrower than a modal row, so 33% wraps "Main menu" to 2 lines. */
+#panel-settings .hang-actions .pill-btn { width: 45%; }
+#panel-settings .hang-actions { gap: 8px; }
+#searchProfileModal .hang-actions .pill-btn { width: 45%; padding: 12px 6px; }
+#searchProfileModal .hang-actions { gap: 8px; }
 .who-loc { text-align: right; font-size: 15px; }
 .who-empty { padding: 12px; text-align: center; color: #777; font-weight: 600; }
 /* v56 — the blue "i" icon in AVACS dialog titles ("Users in
@@ -1248,28 +1297,28 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .profile-table-close:hover { filter: brightness(1.06); }
 .profile-table { display: flex; flex-direction: column; }
 .profile-row {
-  display: grid; grid-template-columns: 42% 58%;
+  display: grid; grid-template-columns: 52% 48%;
   padding: 0; background: none; border: none; border-bottom: 1px solid #e3e3e3;
-  cursor: pointer; text-align: left; font-size: 14px;
+  cursor: pointer; text-align: left; font-size: 16px;
 }
 .profile-row:last-child { border-bottom: none; }
 .profile-row .sf-label {
-  background: #e9e9e9; padding: 10px 12px; font-weight: 700; color: #333;
+  background: #dfdfdf; padding: 3px 12px; font-weight: 700; color: #333;
 }
 .profile-row .sf-value {
-  background: #fffde7; padding: 10px 12px; font-weight: 600; color: #222;
+  background: #fcfcdf; padding: 3px 12px; font-weight: 600; color: #222;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0;
 }
 .profile-row .sf-value span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .profile-row:hover .sf-value { background: #fff9c4; }
 .profile-row.selected .sf-label, .profile-row.selected .sf-value {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff;
 }
 /* A row whose value is only shown, never edited (zodiac / chinese
    signs): no hover, default cursor. */
 .profile-row.static { cursor: default; }
-.profile-row.static:hover .sf-value { background: #fffde7; }
+.profile-row.static:hover .sf-value { background: #fcfcdf; }
 /* Chosen avatar shown before a name, ~1.2em like the crown (v31). */
 .user-avatar { width: 1.2em; height: 1.2em; display: inline-block; vertical-align: -0.16em; margin-right: 3px; flex: none; }
 .user-avatar svg { width: 100%; height: 100%; display: block; }
@@ -1290,7 +1339,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .avatar-row:last-child { border-bottom: none; }
 .avatar-row:hover { background: #f0f0f0; }
 .avatar-row.selected {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff;
 }
 .avatar-row-ic { width: 28px; height: 28px; flex: none; line-height: 0; }
 .avatar-row-ic svg { width: 100%; height: 100%; display: block; }
@@ -1371,7 +1420,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .country-list li:last-child { border-bottom: none; }
 .country-list li:hover { background: #f0f0f0; }
 .country-list li.selected {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff;
 }
 
 /* --- Birthday dialog: the date input uses the black-dialog input look --- */
@@ -1484,7 +1533,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 }
 .cb-list li:hover { background: #f0f0f0; }
 .cb-list li.selected {
-  background: linear-gradient(#5b8def, #2b5fc7); color: #fff; border-color: #1e4fa8;
+  background: linear-gradient(#9b98fd 0%, #7a7cf7 55%, #6364cd 100%); color: #fff; border-color: #4a4ab0;
 }
 .cb-list li.selected .uname { color: #fff !important; }
 .cb-list li.selected .cb-date, .cb-list li.selected .cb-preview { color: #e8efff; }
