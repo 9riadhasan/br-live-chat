@@ -22,6 +22,14 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
+    // v57.4: a Super Moderator may set/withdraw read-only only
+    // (Riad 2026-12-10) — see the rooms rule below. No antiflood,
+    // no room changes, no admin powers.
+    function isSuperModerator() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_moderator';
+    }
     function isSelf(uid) { return isSignedIn() && request.auth.uid == uid; }
     // v54: a user's own purseBalance may only go DOWN (spending).
     // If purseBalance is not among the changed fields, this is true.
@@ -117,6 +125,13 @@ service cloud.firestore {
           || request.auth.uid in resource.data.get('moderators', []))
         && request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['readOnly', 'readOnlyReasons', 'antiflood', 'antifloodUntil']);
+      // v57.4: a Super Moderator may change ONLY the read-only list
+      // and the read-only reasons (set/withdraw read-only — Riad
+      // 2026-12-10). NOT antiflood (that stays creator/moderator),
+      // and nothing else.
+      allow update: if isSignedIn() && isSuperModerator()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['readOnly', 'readOnlyReasons']);
       // v55: anyone signed in may increment ONLY a room's
       // messageCount by exactly 1 (the room rating = total messages
       // / 1000; the app increments it once per sent message,
