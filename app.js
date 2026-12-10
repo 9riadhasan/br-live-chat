@@ -410,9 +410,9 @@ function showView(name) {
   if (name === "admin") renderAdmin();
   if (name === "leaderboard") renderLeaderboard();
   if (name === "messages") renderDmList();
-  if (name === "rooms") renderRoomsPanel(); // v48: the Chat rooms panel re-renders its live values on open
-  if (name === "settings") renderSettingsTable(); // v45: the Settings table re-renders its live values on open
-  if (name === "purse") renderPurseMenu(); // v54: the Purse menu re-renders its live values (balance) on open
+  // v57.6: rooms / settings / purse are compact dialogs now
+  // (openMyPurse / openMySettings / openRoomsDialog) — no panel
+  // branches here anymore (Riad 2026-12-10).
 }
 
 /* On phones the right panel is a drawer over the chat. It has no
@@ -429,7 +429,7 @@ $("panelClose").addEventListener("click", hidePanel);
 // v46: the Purse + Private Chat panels had no X (the shared #panelClose
 // is display:none on desktop; Profile/Settings have their own inner X).
 $("messagesClose").addEventListener("click", hidePanel);
-$("purseClose").addEventListener("click", hidePanel);
+// v57.6: the old Purse X is gone (the dialog's X is data-close).
 
 /* v39: Escape closes the panel when no modal is open (the panel X was
    a dead button on desktop — see styles.css). With a modal open,
@@ -862,12 +862,9 @@ async function enterApp() {
       });
     } catch (_) { /* the join line is best-effort */ }
   }
-  showView("rooms"); // v49: the Community panel view is gone — the
-  // Chat rooms panel is the default view on entry (its list + Find
-  // are the rooms home now). On phones the panel starts hidden (below).
-  // On phones the panel is a drawer over the chat — start with the chat
-  // visible; the user opens panels from the toolbar when needed.
-  if (window.innerWidth <= 900) hidePanel();
+  // v57.6: no default panel on entry anymore — Chat rooms is a
+  // compact dialog now (Riad 2026-12-10), opened from the toolbar
+  // when needed. On entry the user simply sees the chat room view.
 }
 
 // Guest mode: watch the public chat without logging in (classic AVACS).
@@ -888,8 +885,8 @@ async function enterGuestMode() {
   $("msgInput").placeholder = "";
   subscribeLive();
   await joinDefaultRoom(true);
-  showView("rooms"); // v49: the Community panel view is gone (see enterApp)
-  if (window.innerWidth <= 900) hidePanel();
+  // v57.6: no default panel on entry (see enterApp) — the guest
+  // simply sees the chat room view; Chat rooms opens from the toolbar.
   openAuthOverlay();
 }
 
@@ -1215,8 +1212,9 @@ function openSettingsEditor(key) {
   else if (key === "chatColor") openChatColorModal();
 }
 $("settingsChangeBtn").addEventListener("click", () => openSettingsEditor(settingsSelected));
-$("settingsMainMenuBtn").addEventListener("click", hidePanel);
-$("settingsTableClose").addEventListener("click", hidePanel);
+// v57.6: "Main menu" closes the Settings dialog (was hidePanel for the panel view).
+$("settingsMainMenuBtn").addEventListener("click", closeModals);
+// v57.6: the old Settings inner X is gone (the dialog's X is data-close).
 
 /* ---------- Change user — "Are you sure log out?" (AVACS) ----------
    Yes signs out (the auth overlay / login popup returns); No closes
@@ -2068,7 +2066,9 @@ function renderRoomsPanel() {
     if (!room) return;
     state.roomsSelectedId = room.id;
     renderRoomsPanel(); // refresh the highlight, then open About
-    openAboutRoom(room);
+    // v57.6: About stacks ON TOP of the Rooms dialog (was a plain
+    // open — fine for the panel, but it would close the dialog).
+    openAboutRoom(room, { stack: true });
   }));
   body.querySelectorAll("[data-filter]").forEach(el => el.addEventListener("click", () => {
     if (requireLogin()) return;
@@ -2092,7 +2092,9 @@ function openRoomList(kind) {
   else if (kind === "private") { rooms = visibleRooms().filter(r => r.locked).sort(byRatingDesc); title = "Private rooms"; }
   state.roomList = { kind, title, rooms, page: 0 };
   renderRoomListModal();
-  openModal("roomListModal");
+  // v57.6: the list stacks ON TOP of the Rooms dialog (was a plain
+  // open — fine for the panel, but it would close the dialog).
+  openModal("roomListModal", { stack: true });
 }
 function renderRoomListModal() {
   const L = state.roomList;
@@ -2637,6 +2639,25 @@ function openMyProfile() {
   openModal("myProfileModal");
   markLive(document.querySelector('.tool-btn[data-view="profile"]'));
 }
+/* v57.6: AVACS Purse / Settings / Chat rooms are ONLY compact
+   dialogs (like the Profile in v57.3) — the panel views are gone
+   (Riad 2026-12-10). Each renders its live content on open, then
+   opens the modal; the toolbar button is marked live, like Profile. */
+function openMyPurse() {
+  renderPurseMenu();
+  openModal("myPurseModal");
+  markLive(document.querySelector('.tool-btn[data-view="purse"]'));
+}
+function openMySettings() {
+  renderSettingsTable();
+  openModal("mySettingsModal");
+  markLive(document.querySelector('.tool-btn[data-view="settings"]'));
+}
+function openRoomsDialog() {
+  renderRoomsPanel();
+  openModal("myRoomsModal");
+  markLive(document.querySelector('.tool-btn[data-view="rooms"]'));
+}
 function renderCommunityMenu() {
   $("communityMenuOptions").innerHTML = COMMUNITY_MENU.map(m => `
     <button type="button" class="search-opt ${state.communitySel === m.id ? "selected" : ""}" data-act="${m.id}">${esc(m.label)}</button>`).join("");
@@ -3092,7 +3113,8 @@ $("aboutCommunityOkBtn").addEventListener("click", closeTopModal);
 /* ---------- Find by Room ID ---------- */
 function openRoomIdDialog() {
   $("roomIdInput").value = "";
-  openModal("roomIdModal");
+  // v57.6: the ID dialog stacks ON TOP of the Rooms dialog.
+  openModal("roomIdModal", { stack: true });
   setTimeout(() => $("roomIdInput").focus(), 50);
 }
 $("roomIdFindBtn").addEventListener("click", async () => {
@@ -3107,7 +3129,8 @@ $("roomIdFindBtn").addEventListener("click", async () => {
     const room = { id: d.id, ...d.data() };
     state.roomsSelectedId = room.id;
     renderRoomsPanel();
-    openAboutRoom(room);
+    // v57.6: About stacks ON TOP of the Rooms dialog.
+    openAboutRoom(room, { stack: true });
   } catch (err) {
     toast("Room could not be found: " + (err.code || err.message));
   }
@@ -3120,10 +3143,11 @@ $("roomIdInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("
    selected room (default: the top room, set by renderRoomsPanel).
    "Enter in room" + "Menu" live in the list views; Menu opens the
    room menu whose only entry is "Create a new room". */
-$("roomsPanelClose").addEventListener("click", hidePanel);
+// v57.6: the old Rooms X is gone (the dialog's X is data-close).
 $("roomsEnterBtn").addEventListener("click", () => {
   const r = selectedRoom();
   if (!r) return toast("Choose a room first.");
+  closeModals(); // v57.6: entering from the dialog closes it (like roomListEnterBtn) so the room is visible
   tryJoinRoom(r.id);
 });
 $("roomListEnterBtn").addEventListener("click", () => {
@@ -3507,7 +3531,8 @@ function chatMenuRoom() { return state.currentRoom || null; }
 /* Which of the 13 items to show for this target user: room items
    need a room; Set "Read only" and Turn on/off Antiflood need the
    viewer to be the room creator, a moderator or the owner; Who
-   have access is for private rooms only. */
+   have access is for private rooms only. v57.5: Set "Read only"
+   also needs the TARGET user to be in this room. */
 function chatMenuActions(u) {
   const room = chatMenuRoom();
   const me = state.user ? state.user.uid : null;
@@ -3515,8 +3540,14 @@ function chatMenuActions(u) {
   // v57.4: Set "Read only" is also open to admin + Super Moderator
   // (canSetReadOnly); Antiflood stays manager-only.
   const roManager = room && me ? canSetReadOnly(room, me) : false;
+  // v57.5 (Riad 2026-12-10): Set "Read only" shows ONLY for a user
+  // who is IN this room — not for someone found via Search / Contacts
+  // who is in another room or nowhere. Read-only is a room-scoped
+  // action, so the target must be in the room it applies to.
+  const target = (u && state.usersById[u.uid]) || u;
+  const targetInRoom = !!room && !!target && target.currentRoom === room.id;
   return SEARCH_PROFILE_ACTIONS.filter(a => {
-    if (a.id === "readonly") return !!roManager && !!room;
+    if (a.id === "readonly") return !!roManager && !!room && targetInRoom;
     if (a.id === "aboutroom") return !!room;
     if (a.id === "antiflood") return !!manager && !!room;
     if (a.id === "whoaccess") return !!room && !!room.locked;
@@ -3691,6 +3722,10 @@ async function runSetReadOnly(room, u) {
   // read-only button is shown to creator / moderator / owner / admin).
   // v57.4: a Super Moderator may also restrict (Riad 2026-12-10).
   if (!canSetReadOnly(room, me)) return toast("Only the room creator, a moderator, the owner, an admin or a Super Moderator can do this.");
+  // v57.5 (Riad 2026-12-10): read-only only applies to a user who is
+  // IN this room (the target may have left since the menu opened).
+  const target = state.usersById[u.uid] || u;
+  if (target.currentRoom !== room.id) return toast("This user is not in this room.");
   if (isReadOnly(room, u.uid)) {
     // AVACS "Already Read Only" — offer to withdraw the restriction.
     openInfoModal({
@@ -5638,6 +5673,13 @@ document.querySelectorAll(".tool-btn").forEach(btn => btn.addEventListener("clic
   // panel view) — Riad 2026-12-10. (The guest guard above already
   // blocks guests from Profile.)
   if (btn.dataset.view === "profile") { openMyProfile(); return; }
+  // v57.6: Purse / Settings / Chat rooms open compact dialogs (not
+  // panel views) — Riad 2026-12-10. (The guest guard above already
+  // blocks guests from Settings; Purse + Rooms stay open to guests,
+  // as before — each Purse item still requires login on tap.)
+  if (btn.dataset.view === "purse") { openMyPurse(); return; }
+  if (btn.dataset.view === "settings") { openMySettings(); return; }
+  if (btn.dataset.view === "rooms") { openRoomsDialog(); return; }
   // On phones the panel is a drawer: tapping the open view's button again closes it.
   if (window.innerWidth <= 900 && btn.classList.contains("active") && !$("panel").hasAttribute("hidden-panel")) {
     hidePanel();
