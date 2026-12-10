@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BR Live Chat — Live Chat</title>
-<link rel="stylesheet" href="styles.css?v=57.2">
+<link rel="stylesheet" href="styles.css?v=57.3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -172,34 +172,10 @@
         <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></span> Private chat<button id="messagesClose" class="profile-table-close" aria-label="Close">✕</button></h2>
         <ul id="dmList" class="user-list"></ul>
       </div>
-      <div id="panel-profile" class="panel-view" hidden>
-        <h2><span class="h-ic"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg></span> My Profile</h2>
-        <!-- v42: AVACS's own profile is ONLY the table — the account
-             strip (logout / admin shield / announce), the my-profile
-             card, the "প্রোফাইল এডিট করো" pill and the inbox section
-             are gone from here (Riad: "প্রফাইলে অপশনে এত কিছু না
-             রাখাই ভালো,, এগুলা avacs এ ছিল না"). Logout is the
-             Settings table's "Change user" row, and the admin shield
-             / announce live in the Purse panel (v45). The inbox used
-             to be the Settings table's "Private Chat" row (v56.3
-             removed it per Riad — DMs stay reachable via Community
-             → Incoming/Outgoing messages and the Chat menu). -->
-        <!-- v38: AVACS own-profile table — lavender "Profile" header
-             (pencil SVG + X), two-column rows (grey label / pale-yellow
-             value). Each row opens its editor; no bottom "Change" pill
-             (each editor saves on Apply). NO Photo row (no upload —
-             the Avatar picker replaces it), NO Photoalbums / Record
-             type / Friends count / Family status / Brothers-Sisters
-             (Riad: skip). Values are rendered by renderProfileTable. -->
-        <div class="profile-table-wrap">
-          <div class="profile-table-head">
-            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#fff"/><path d="M14.5 6.5l3 3" stroke="#8f89c5" stroke-width="1.4" stroke-linecap="round"/></svg>
-            <span>Profile</span>
-            <button id="profileTableClose" class="profile-table-close" aria-label="Close">✕</button>
-          </div>
-          <div class="profile-table" id="profileTable"></div>
-        </div>
-      </div>
+      <!-- v57.3: the own Profile is ONLY the compact table dialog now
+           (#myProfileModal, below) — the panel view ("My Profile"
+           wrapper + big empty white space below the table) is gone;
+           AVACS own profile is just the dialog (Riad 2026-12-10). -->
       <!-- v33: the old simple nick/ID search panel is gone — the Search
            toolbar button now opens the AVACS "Search by" modal instead. -->
       <div id="panel-purse" class="panel-view" hidden>
@@ -398,11 +374,12 @@
        Who have access, Invite to room, Add/remove ignore.
        (v55.2: Transfer from purse removed — Riad says LATER. Choose button removed — AVACS has only Apply + Who in room.) Direct-tap opens an item; Apply
        runs the selected item; "Who in room" opens the room's
-       online list. The user's name is shown under the title. -->
+       online list. (v57.3: NO name line above the menu — AVACS goes
+       straight from the "Chat menu" header to "Private message";
+       Riad 2026-12-10.) -->
   <div id="searchProfileModal" class="modal lav-modal grey-body" hidden>
     <button class="modal-close" data-close>✕</button>
     <h3>Chat menu</h3>
-    <div id="searchProfileTitle" class="chat-menu-user"></div>
     <ul id="searchProfileMenu" class="search-profile-menu"></ul>
     <div class="modal-actions hang-actions">
       <button id="searchProfileApplyBtn" class="pill-btn">Apply</button>
@@ -756,6 +733,22 @@
     </div>
   </div>
 
+  <!-- v57.3: AVACS own Profile (video 6) — ONLY the compact table
+       dialog (lavender "Profile" header with pencil SVG + X,
+       two-column rows, sized to content). The panel view's "My
+       Profile" wrapper + big empty white space below the table are
+       gone (Riad 2026-12-10). Each row opens its editor, which
+       stacks on top via the v57.1 grid/z-index stacking; no bottom
+       "Change" pill (each editor saves on Apply). NO Photo row (no
+       upload — the Avatar picker replaces it), NO Photoalbums /
+       Record type / Friends count / Family status / Brothers-Sisters
+       (Riad: skip). Values are rendered by renderProfileTable. -->
+  <div id="myProfileModal" class="modal lav-modal grey-body" hidden>
+    <button class="modal-close" data-close>✕</button>
+    <h3><svg class="title-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1z" fill="#fff"/><path d="M14.5 6.5l3 3" stroke="#8f89c5" stroke-width="1.4" stroke-linecap="round"/></svg>Profile</h3>
+    <div class="profile-table" id="profileTable"></div>
+  </div>
+
   <!-- v56: AVACS "About user" (video 13) — the full Information
        content: Nick, UID, Gender, Nick color, Country/region,
        City, In chat since, Last visit, Now in room. -->
@@ -997,6 +990,6 @@
 <script src="smileys.js?v=33"></script>
 <script src="avatars.js?v=38"></script>
 <script src="countries.js?v=38"></script>
-<script type="module" src="app.js?v=57.2"></script>
+<script type="module" src="app.js?v=57.3"></script>
 </body>
 </html>
