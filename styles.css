@@ -706,7 +706,7 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    "Country/region") still fit on one line at 16px. */
 #searchProfileModal { max-width: 280px; }
 #roomMoreModal { max-width: 250px; }
-#aboutUserModal, #personalInfoModal, #roomAboutModal, #roomWhoModal, #myProfileModal { max-width: 320px; }
+#aboutUserModal, #personalInfoModal, #roomAboutModal, #roomWhoModal, #myProfileModal, #myPurseModal, #mySettingsModal, #myRoomsModal { max-width: 320px; }
 #communityMenuModal { max-width: 280px; }
 /* v57.2 — menu/table dialogs have a light-grey body (#DEDEDE,
    sampled from the AVACS Chat menu / About user / More frames),
@@ -752,6 +752,10 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .modal.center .modal-actions .pill-btn { flex: 1; font-size: 16px; }
 /* Profile modal: the nickname keeps its own colour on a plain heading. */
 #profileModal h3 { background: none; box-shadow: none; text-shadow: none; margin: 0 0 12px; padding: 0; border-radius: 0; }
+/* v57.6: the "Admin" heading inside the Purse dialog is a plain
+   section heading, not a second modal header (the .modal h3 lavender
+   pill would make it look like one). */
+#myPurseModal #purseAdminSection h3 { background: none; box-shadow: none; text-shadow: none; color: #222; margin: 14px 0 6px; padding: 0; border-radius: 0; text-align: left; font-size: 17px; display: block; }
 .modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
 .avatar-lg {
   width: 88px; height: 88px; border-radius: 50%; object-fit: cover;
@@ -1176,11 +1180,12 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 #roomWhoModal .hang-actions,
 #aboutUserModal .hang-actions,
 #personalInfoModal .hang-actions { gap: 8px; }
-/* v57.2: the Settings panel's two pills ("Main menu" is 68px at
-   16px bold) also need past the 33% width — the panel row is
-   narrower than a modal row, so 33% wraps "Main menu" to 2 lines. */
-#panel-settings .hang-actions .pill-btn { width: 45%; }
-#panel-settings .hang-actions { gap: 8px; }
+/* v57.2: the Settings dialog's two pills ("Main menu" is 68px at
+   16px bold) also need past the 33% width — the dialog row is
+   narrower than a modal row, so 33% wraps "Main menu" to 2 lines.
+   v57.6: re-scoped from the old Settings panel (the dialog replaced it). */
+#mySettingsModal .hang-actions .pill-btn { width: 45%; }
+#mySettingsModal .hang-actions { gap: 8px; }
 #searchProfileModal .hang-actions .pill-btn { width: 45%; padding: 12px 6px; }
 #searchProfileModal .hang-actions { gap: 8px; }
 .who-loc { text-align: right; font-size: 15px; }
@@ -1454,12 +1459,8 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
    are plain bold-black rows; body #dfdfdf, count column #ffffdd,
    tan #b89a72 dividers between sections; names 18px, header 20px.
    ============================================================ */
-#panel-rooms { font-family: "Roboto", "Segoe UI", Arial, "Hind Siliguri", "Noto Sans Bengali", sans-serif; }
-#panel-rooms .profile-table-wrap { background: #dfdfdf; margin: 14px -6px 6px; } /* AVACS panel body (measured #dfdfdf). v50: widen the wrap 6px each side inside the panel padding so the longest label ("Where I am moderator", 190px in the widest fallback font) fits on one line at BOTH panel widths — phone 330px AND desktop 302px, where it truncated by 1px even after the v50 padding/count fixes. (The -6px lives on the WRAP, not #panel-rooms: the Enter pill's .hang-actions already has -4px margins, and widening the whole view overflowed the panel by 4px.) */
-#panel-rooms .profile-table-head {
-  background: linear-gradient(#c5c4fe 0%, #aaaafb 55%, #9192d3 100%); /* AVACS header, measured */
-  font-size: 20px;
-}
+#myRoomsModal { font-family: "Roboto", "Segoe UI", Arial, "Hind Siliguri", "Noto Sans Bengali", sans-serif; }
+#myRoomsModal .profile-table-wrap { background: #dfdfdf; margin: 14px -6px 6px; } /* AVACS panel body (measured #dfdfdf). v50: widen the wrap 6px each side inside the dialog padding so the longest label ("Where I am moderator", 190px in the widest fallback font) fits on one line at BOTH dialog widths — phone 330px AND desktop 302px, where it truncated by 1px even after the v50 padding/count fixes. (The -6px lives on the WRAP, not the dialog: the Enter pill's .hang-actions already has -4px margins, and widening the whole view overflowed the dialog by 4px.) v57.6: re-scoped from the old Rooms panel (the dialog replaced it); the old inner-head rule is gone (the dialog h3 is the header). */
 .rooms-body { display: flex; flex-direction: column; padding: 10px 4px 12px; } /* v50: slim side padding (was 6px) so the longest labels (e.g. "Where I am moderator" at 18px) fit on one line like AVACS — the v49 live test saw it truncate at desktop panel width (302px) even though it fit at phone width (330px) */
 .rooms-row {
   display: grid; grid-template-columns: minmax(0, 1fr) 60px; /* v50: count column 64px -> 60px (counts like "37/23" are ~45px at 18px/800, so 52px of text room is plenty) */
