@@ -1915,6 +1915,14 @@ function isRoomManager(room, uid) {
   if (!room || !uid) return false;
   return room.creatorId === uid || room.ownerId === uid || (room.moderators || []).includes(uid);
 }
+/* v57.4: who may set/withdraw read-only — room creator, owner,
+   moderator, admin, or a Super Moderator (Riad 2026-12-10: SM gets
+   read-only power). SM gets read-only ONLY, not antiflood
+   (runAntiflood stays manager-only) and no room-change powers. */
+function canSetReadOnly(room, uid) {
+  if (!room || !uid) return false;
+  return isRoomManager(room, uid) || state.profile?.role === "admin" || state.profile?.role === "super_moderator";
+}
 function isRoomOwnerOrAdmin(room, uid) {
   if (!room || !uid) return false;
   // v55: the CREATOR can change the owner (and the owner, type, name,
@@ -2463,10 +2471,10 @@ function renderWhoInRoom() {
     state.whoSel = el.dataset.uid;
     renderWhoInRoom();
   }));
-  // "Set to read-only" is manager-only (creator / moderator /
-  // owner / admin) — hidden for everyone else, like the Chat menu.
+  // "Set to read-only" is for creator / moderator / owner / admin /
+  // Super Moderator (v57.4) — hidden for everyone else, like the Chat menu.
   const me = state.user ? state.user.uid : null;
-  const manager = room && me ? (isRoomManager(room, me) || state.profile?.role === "admin") : false;
+  const manager = room && me ? canSetReadOnly(room, me) : false;
   $("roomWhoReadonlyBtn").hidden = !manager;
 }
 $("roomWhoAboutBtn").addEventListener("click", () => {
@@ -3504,8 +3512,11 @@ function chatMenuActions(u) {
   const room = chatMenuRoom();
   const me = state.user ? state.user.uid : null;
   const manager = room && me ? isRoomManager(room, me) : false;
+  // v57.4: Set "Read only" is also open to admin + Super Moderator
+  // (canSetReadOnly); Antiflood stays manager-only.
+  const roManager = room && me ? canSetReadOnly(room, me) : false;
   return SEARCH_PROFILE_ACTIONS.filter(a => {
-    if (a.id === "readonly") return !!manager && !!room;
+    if (a.id === "readonly") return !!roManager && !!room;
     if (a.id === "aboutroom") return !!room;
     if (a.id === "antiflood") return !!manager && !!room;
     if (a.id === "whoaccess") return !!room && !!room.locked;
@@ -3678,7 +3689,8 @@ async function runSetReadOnly(room, u) {
   if (u.uid === room.creatorId) return toast("The room creator cannot be set read-only.");
   // v56: an admin may also restrict (the "Users in room" Set to
   // read-only button is shown to creator / moderator / owner / admin).
-  if (!isRoomManager(room, me) && state.profile?.role !== "admin") return toast("Only the room creator, a moderator or the owner can do this.");
+  // v57.4: a Super Moderator may also restrict (Riad 2026-12-10).
+  if (!canSetReadOnly(room, me)) return toast("Only the room creator, a moderator, the owner, an admin or a Super Moderator can do this.");
   if (isReadOnly(room, u.uid)) {
     // AVACS "Already Read Only" — offer to withdraw the restriction.
     openInfoModal({
