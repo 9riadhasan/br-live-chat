@@ -2000,6 +2000,21 @@ function selectedRoom() {
 /* ---------- Default room ---------- */
 function defaultRoomId() {
   if (!state.rooms.length) return null;
+  // v57.13: return to the room I was ALREADY in (stored currentRoom)
+  // instead of always forcing Community. Before this, every reload
+  // put the user in Community and posted a "[joined room]" line
+  // there, and going back to the old room posted another one — so a
+  // user who reloaded often flooded the log with "[joined room]"
+  // lines (Riad 2026-12-10: Book-Keeper's flood in the "hi" room).
+  // The v57.2 entry guard already skips the join line when the user
+  // returns to the SAME room, so returning here makes a reload
+  // post no line at all. A locked room is only auto-entered by its
+  // owner (everyone else still needs the password, like tryJoinRoom).
+  const stored = state.profile && state.profile.currentRoom;
+  if (stored) {
+    const room = state.rooms.find(r => r.id === stored);
+    if (room && (!room.locked || room.ownerId === (state.user && state.user.uid))) return room.id;
+  }
   const community = state.rooms.find(r => r.id === "community");
   if (community) return community.id;
   const withId = state.rooms.filter(r => typeof r.roomId === "number").sort((a, b) => a.roomId - b.roomId);
@@ -3784,8 +3799,16 @@ function searchProfileActionLabel(a, u) {
 function openSearchProfile(u) {
   searchState.profileUid = u.uid;
   searchState.profileAction = "dm";
-  // v57.3: NO name line above the menu — AVACS goes straight from
-  // the "Chat menu" header to "Private message" (Riad 2026-12-10).
+  // v57.15: header shows the target user AVACS-style — gender icon +
+  // "Nick: COUNTRY" (video 1: "Riad: BANGLADESH"; video 13: "d: IRAN").
+  // Restores the name line wrongly removed in v57.3 — Riad 2026-12-10
+  // ("বাদ দিছোস কেন" — it was fine before, do not remove it again).
+  const sym = u.gender === "male" ? "♂" : u.gender === "female" ? "♀" : "";
+  const symClass = u.gender === "male" ? "male" : u.gender === "female" ? "female" : "";
+  const country = u.country ? String(u.country).toUpperCase() : "";
+  $("searchProfileTitle").innerHTML =
+    (sym ? `<span class="cm-title-gender ${symClass}">${sym}</span>` : "")
+    + esc(u.nickname) + (country ? `: ${esc(country)}` : "");
   renderSearchProfileMenu(u);
   openModal("searchProfileModal", { stack: true });
 }
@@ -3848,9 +3871,16 @@ $("searchProfileWhoBtn").addEventListener("click", () => {
 async function runSearchProfileAction(action, u) {
   const room = chatMenuRoom();
   if (action === "dm") {
+    // v57.14: AVACS "Private message" opens the "Message to X"
+    // composer (black dialog: input + Send + Add smiley), NOT the
+    // DM thread with bubbles. Riad 2026-12-10: "Private মেসেজ এর
+    // কথা বলছি" — the thread is not what AVACS shows here. The
+    // composer already shows "Message sent" after sending, exactly
+    // like AVACS. The thread stays reachable from the profile
+    // popup's DM button and the DM list.
     closeModals();
     if (requireLogin()) return;
-    openDm(u);
+    openDmComposer(u);
   } else if (action === "history") {
     // v57.12: AVACS "Private messages history" opens the "Messages
     // history" LIST (all PMs, newest first) — it used to open the DM
