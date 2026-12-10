@@ -1455,7 +1455,7 @@ async function pruneRoom(roomId) {
   } catch (_) { /* prune is best-effort — never break the app */ }
 }
 
-async function joinRoom(roomId, initial = false) {
+async function joinRoom(roomId, initial = false, opts = {}) {
   // Rooms load asynchronously; if the list hasn't arrived yet, wait
   // briefly for it instead of silently doing nothing. A join that
   // returns early leaves currentRoom null, attaches no message
@@ -1489,7 +1489,9 @@ async function joinRoom(roomId, initial = false) {
 
   // Classic AVACS system line when moving rooms (not on first join).
   // Guests never write: there is no user to attribute the line to.
-  if (!initial && prevId && prevId !== roomId && state.user) {
+  // v57.7: a fresh room creation suppresses the "[moved to room]"
+  // line — AVACS shows "[created room]" + "[joined room]" instead.
+  if (!initial && prevId && prevId !== roomId && state.user && !opts.suppressMoveLine) {
     await addDoc(collection(db, "messages"), {
       roomId, type: "system", senderId: state.user.uid, roomPublic: !room.locked,
       text: `${state.profile.nickname} [moved to room '${room.nameBn || room.name}']`,
@@ -1777,6 +1779,9 @@ $("newRoomLocked").addEventListener("change", (e) => { $("newRoomPwWrap").hidden
 $("createRoomForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (requireLogin()) return;
+  // v57.7: Amateur rating (500+) required (defense in depth — the
+  // Menu button already gates, but the form must refuse too).
+  if (!canCreateRoom()) return showCreateRoomBlocked();
   const name = $("newRoomName").value.trim();
   const locked = $("newRoomLocked").checked;
   try {
@@ -1804,8 +1809,33 @@ $("createRoomForm").addEventListener("submit", async (e) => {
       createdAt: serverTimestamp(), memberCount: 0
     };
     const refDoc = await addDoc(collection(db, "rooms"), room);
-    closeModals(); toast("Room created!");
-    await joinRoom(refDoc.id);
+    const newRoom = { ...room, id: refDoc.id };
+    // v57.7 (AVACS): the new room joins the creator's favourites
+    // (best-effort — creation still succeeds if this fails).
+    try {
+      await updateDoc(doc(db, "users", state.user.uid), { favRooms: arrayUnion(refDoc.id) });
+      mergeOwnProfile({ favRooms: [...(myDoc().favRooms || []), refDoc.id] });
+    } catch (_) { /* best-effort */ }
+    // v57.7: AVACS posts "{nick} [created room]" + "{nick} [joined room]"
+    // when a room is created. Both are posted before joining so they
+    // are in the log when the room loads.
+    await postRoomSystemMessage(newRoom, `${state.profile.nickname} [created room]`);
+    await postRoomSystemMessage(newRoom, `${state.profile.nickname} [joined room]`);
+    closeModals();
+    // Join (the "[moved to room]" line is suppressed — a fresh
+    // creation shows "[joined room]" instead, like AVACS).
+    await joinRoom(refDoc.id, false, { suppressMoveLine: true });
+    // v57.7: AVACS "Room created" dialog. The user is already in the
+    // new room (the log shows the lines while the dialog is up, as in
+    // AVACS), so OK and the X both just close it. Public wording is
+    // exact AVACS; the private wording is a parallel adaptation.
+    openInfoModal({
+      title: "Room created",
+      text: locked
+        ? `You created room "${name}". Only invited users can enter your room. Room added to your favourites room list`
+        : `You created room "${name}" accessible for everyone. You can invite users here. Any user can enter your room without invitation. Room added to your favourites room list`,
+      closeLabel: "OK"
+    });
   } catch (err) {
     toast("Room could not be created: " + (err.code || err.message));
   }
@@ -1901,6 +1931,30 @@ function rankNameOf(rating) {
 function ratingLabelOf(u) {
   const n = userRatingOf(u);
   return `${rankNameOf(n)} [${n}]`;
+}
+/* v57.7 (Riad 2026-12-10, AVACS video): only users with the Amateur
+   rating or higher (500+ messages) may create a room. Admins are
+   exempt so Riad is never locked out. Client-side only, like the
+   ban enforcement — the rules already allow any signed-in user to
+   create a room, so the gate lives here, not in firestore.rules. */
+function canCreateRoom() {
+  if (!state.user || state.guest) return false;
+  if (state.profile && state.profile.role === "admin") return true;
+  return userRatingOf(state.profile) >= 500;
+}
+function showCreateRoomBlocked() {
+  // v57.7: AVACS "Low rating" dialog — EXACT AVACS wording from Riad's
+  // video 1 (frames 7-9): title "Low rating" (with the info icon),
+  // text `You must have at minimum rating "Amateur" to create room`,
+  // Close (left) + OK (right) pills, both just close the dialog.
+  // (The earlier informative version with the user's current rating
+  // was replaced — the AVACS text is the bar Riad judges by.)
+  openInfoModal({
+    title: "ℹ️ Low rating",
+    text: `You must have at minimum rating "Amateur" to create room`,
+    primaryLabel: "Close",
+    closeLabel: "OK"
+  });
 }
 /* A room's rating: total room messages / 1000, 3 decimals. */
 function roomRatingOf(room) { return (Number(room && room.messageCount) || 0) / 1000; }
@@ -3155,12 +3209,32 @@ $("roomListEnterBtn").addEventListener("click", () => {
   if (!r) return toast("Choose a room first.");
   closeModals(); tryJoinRoom(r.id);
 });
+/* v57.7 (Riad 2026-12-10): the list Menu gains "Add to favourites
+   rooms list" (AVACS) — it was missing, so the button did nothing.
+   The label flips to Remove when the selected room is a favourite;
+   hidden when no room is selected. */
+function renderRoomMenu() {
+  const r = selectedRoom();
+  const btn = $("roomMenuFavBtn");
+  if (!r) { btn.hidden = true; return; }
+  btn.hidden = false;
+  btn.textContent = isFavRoom(r.id) ? "Remove from favourites rooms list" : "Add to favourites rooms list";
+}
 $("roomListMenuBtn").addEventListener("click", () => {
+  renderRoomMenu();
   openModal("roomMenuModal", { stack: true });
 });
 $("roomMenuCreateBtn").addEventListener("click", () => {
   if (requireLogin()) return;
+  // v57.7: Amateur rating (500+) required to create a room.
+  if (!canCreateRoom()) return showCreateRoomBlocked();
   openModal("roomModal"); // closes the menu + list, opens the create form
+});
+$("roomMenuFavBtn").addEventListener("click", async () => {
+  const r = selectedRoom();
+  if (!r) return toast("Choose a room first.");
+  await toggleFavRoom(r);
+  renderRoomMenu(); // flip the label at once
 });
 $("roomListPrevBtn").addEventListener("click", () => {
   if (!state.roomList) return;
