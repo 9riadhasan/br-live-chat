@@ -1008,6 +1008,9 @@ input:disabled { background: #eee; color: var(--muted); cursor: not-allowed; }
 .chat-log .line.latest:hover { background: #91ddee; }
 .chat-log .sys { color: #111; font-style: normal; }
 .chat-log .sys .sys-rest { color: #00a400; }
+/* v57.11: the "[moved to room 'X']" bracket is a room link — same
+   green as .sys-rest, with a pointer cursor to show it is tappable. */
+.chat-log .sys .sys-room-link { color: #00a400; cursor: pointer; }
 .chat-log .smiley, .dm-log .smiley {
   width: 1.3em; height: 1.3em; vertical-align: -0.3em; display: inline-block;
 }
